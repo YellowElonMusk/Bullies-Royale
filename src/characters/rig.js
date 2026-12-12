@@ -14,7 +14,9 @@
 //       spine/chest x > 0    -> bend forward                 head x > 0 -> nod down, y > 0 -> look left
 //   * Pose objects: { hipsOffset?: [x,y,z], <jointName>?: [rx,ry,rz], ... } — missing joints = rest.
 //
-// Mesh attachment: models parent rigid parts (or SkinnedMesh bones) to rig.joints[name].
+// Mesh attachment: models either parent rigid parts to rig.joints[name] (each joint is a THREE.Bone), or build
+// merged geometry in rest pose and bind a THREE.SkinnedMesh to new THREE.Skeleton(JOINT_NAMES.map(n => rig.joints[n]))
+// (fewer draw calls — preferred). Rest-pose joint world positions: call rig.root.updateMatrixWorld(true) first.
 // Segment directions in rest pose: limbs point -Y from their joint; spine/neck/head point +Y.
 import * as THREE from 'three';
 
@@ -74,7 +76,7 @@ export function createRig({ height = 1.85, build = 'athletic', name = 'bully' } 
   const dims = computeDims(height, build);
   const joints = {};
   for (const j of JOINT_NAMES) {
-    const o = new THREE.Object3D();
+    const o = new THREE.Bone(); // Bone (an Object3D) so models may bind a SkinnedMesh: new THREE.Skeleton(JOINT_NAMES.map(n => rig.joints[n]))
     o.name = `${name}:${j}`;
     o.rotation.order = 'XYZ';
     joints[j] = o;

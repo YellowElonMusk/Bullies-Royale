@@ -15,7 +15,8 @@
 //             fighters (array, filled before fight/camera/menu load), focus() (fight focus or ring centre),
 //             time (seconds since scene start), dpr.
 // ctx.events is an EventTarget. Events: 'phase' {detail:{phase}}, 'impact' {detail:{position,strength,kind}},
-//   'ready', 'play' (menu requested a match), 'skip' (user skipped the intro), 'quality' {detail:{tier}}.
+//   'ready', 'play' (menu requested a match), 'skip' (user skipped the intro), 'quality' {detail:{tier}},
+//   'focusFighter' {detail:{id|null}} (roster UI highlights a bully).
 // Modules must add their objects to ctx.scene themselves and must tolerate other modules being absent.
 import * as THREE from 'three';
 import * as config from './config.js';

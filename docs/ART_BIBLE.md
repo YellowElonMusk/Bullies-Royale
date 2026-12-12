@@ -77,7 +77,13 @@ volumetric haze, wet reflective surfaces, embers in the air.
 - Module factories may be async. Errors are caught by main.js and the module is skipped — keep them from happening.
 - `ctx.events`: listen to `'phase'` (camera phase: 'drone' | 'approach' | 'ringside'), `'impact'`
   (`{position, strength, kind}` emitted by the fight director on hits/slams — fx may spawn sparks/dust, ring
-  ropes may wobble, ring LEDs may flash; **camera must NOT shake**), `'play'`, `'skip'`.
+  ropes may wobble, ring LEDs may flash; **camera must NOT shake**), `'play'` (menu FIGHT pressed), `'skip'`
+  (user skipped the intro → camera goes smoothly to ringside), `'focusFighter'` (`{id}` or `{id:null}` — roster UI
+  highlights a bully; the camera may favour that fighter, the UI may show a nameplate), `'quality'` (`{tier}`).
+- Optional character hooks (the animation builder calls them only if present): `bully.setExpression(name)` with
+  name in `neutral|smug|shout|hurt|laugh`, `bully.showProp(name, visible)` (e.g. QB `'football'`),
+  `bully.sockets` = `{ handL, handR, head, chest, waist }` Object3Ds for attaching/aiming grabs, and
+  `bully.meta` = roster entry from `src/data/roster.js`.
 
 ## 6. Testing (mandatory for every builder)
 ```
