@@ -11,7 +11,7 @@
 //   engine/post.js       createPost(ctx)       -> { render(dt,t), setSize(w,h,dpr) }
 //   ui/menu.js           createMenu(ctx)       -> { update(dt,t) }          DOM overlay (title, buttons, rotate prompt)
 //
-// ctx fields: THREE, renderer, scene, camera, quality, params, rng, events, layout(config module),
+// ctx fields: THREE, renderer, scene, camera, quality, params, rng, events, store (safe localStorage get/set), layout(config module),
 //             fighters (array, filled before fight/camera/menu load), focus() (fight focus or ring centre),
 //             time (seconds since scene start), dpr.
 // ctx.events is an EventTarget. Events: 'phase' {detail:{phase}}, 'impact' {detail:{position,strength,kind}},
@@ -22,11 +22,16 @@ import * as THREE from 'three';
 import * as config from './config.js';
 
 const params = Object.fromEntries(new URLSearchParams(location.search));
+// Storage can throw in sandboxed frames / private mode: always go through this wrapper (also exposed as ctx.store).
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
+};
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 function pickQuality() {
   if (params.q && config.QUALITY[params.q]) return config.QUALITY[params.q];
-  const saved = localStorage.getItem('br.quality');
+  const saved = store.get('br.quality');
   if (saved && config.QUALITY[saved]) return config.QUALITY[saved];
   const cores = navigator.hardwareConcurrency || 4;
   if (isIOS) return config.QUALITY.med; // modern iPhones handle med comfortably; adaptive DPR does the rest
@@ -52,7 +57,7 @@ camera.lookAt(0, 150, 0);
 const events = new EventTarget();
 const ringCenter = new THREE.Vector3(0, config.MAT_Y, 0);
 const ctx = {
-  THREE, renderer, scene, camera, quality, params, events, isIOS,
+  THREE, renderer, scene, camera, quality, params, events, isIOS, store,
   layout: config,
   rng: config.makeRng(Number(params.seed) || 1337),
   fighters: [],
@@ -67,10 +72,11 @@ window.__BR = { ctx, ready: false, errors: [], modules: {} };
 const updaters = [];
 let post = null, director = null, menu = null;
 
-async function load(name, path, factory) {
+// importer is a thunk with a literal import() so bundlers can follow it.
+async function load(name, importer, factory) {
   const t0 = performance.now();
   try {
-    const mod = await import(path);
+    const mod = await importer();
     const obj = await factory(mod);
     window.__BR.modules[name] = { ok: true, ms: Math.round(performance.now() - t0) };
     return obj;
@@ -86,14 +92,14 @@ const setLoad = (p, label) => document.dispatchEvent(new CustomEvent('br-loading
 
 async function boot() {
   setLoad(0.05, 'Summoning the underworld');
-  if (want('atmosphere')) { const a = await load('atmosphere', './world/atmosphere.js', (m) => m.createAtmosphere(ctx)); if (a) updaters.push(a); }
+  if (want('atmosphere')) { const a = await load('atmosphere', () => import('./world/atmosphere.js'), (m) => m.createAtmosphere(ctx)); if (a) updaters.push(a); }
   setLoad(0.2, 'Raising the skyline');
-  if (want('city')) { const c = await load('city', './world/city.js', (m) => m.createCity(ctx)); if (c) updaters.push(c); }
+  if (want('city')) { const c = await load('city', () => import('./world/city.js'), (m) => m.createCity(ctx)); if (c) updaters.push(c); }
   setLoad(0.4, 'Building the ring');
-  if (want('arena')) { const a = await load('arena', './world/arena.js', (m) => m.createArena(ctx)); if (a) updaters.push(a); }
+  if (want('arena')) { const a = await load('arena', () => import('./world/arena.js'), (m) => m.createArena(ctx)); if (a) updaters.push(a); }
   setLoad(0.55, 'Waking the bullies');
   if (want('characters')) {
-    await load('characters', './characters/bullies.js', async (m) => {
+    await load('characters', () => import('./characters/bullies.js'), async (m) => {
       for (const f of config.MENU_FIGHTERS) {
         const b = await m.createBully(f.id, ctx);
         b.team = f.team; b.slot = f.slot; b.id = f.id;
@@ -103,15 +109,15 @@ async function boot() {
       return true;
     });
     if (ctx.fighters.length) {
-      ctx.fight = await load('fight', './characters/fight.js', (m) => m.createFightDirector(ctx, ctx.fighters));
+      ctx.fight = await load('fight', () => import('./characters/fight.js'), (m) => m.createFightDirector(ctx, ctx.fighters));
       if (!ctx.fight) placeFallbackFighters();
     }
   }
   setLoad(0.7, 'Igniting hellfire');
-  if (want('fx')) { const f = await load('fx', './world/fx.js', (m) => m.createFx(ctx)); if (f) updaters.push(f); }
-  director = await load('camera', './camera/director.js', (m) => m.createCameraDirector(ctx));
-  if (!params.nopost) post = await load('post', './engine/post.js', (m) => m.createPost(ctx));
-  if (!params.noui) menu = await load('menu', './ui/menu.js', (m) => m.createMenu(ctx));
+  if (want('fx')) { const f = await load('fx', () => import('./world/fx.js'), (m) => m.createFx(ctx)); if (f) updaters.push(f); }
+  director = await load('camera', () => import('./camera/director.js'), (m) => m.createCameraDirector(ctx));
+  if (!params.nopost) post = await load('post', () => import('./engine/post.js'), (m) => m.createPost(ctx));
+  if (!params.noui) menu = await load('menu', () => import('./ui/menu.js'), (m) => m.createMenu(ctx));
   setLoad(0.85, 'Compiling shaders');
   resize();
   await compileScene();
@@ -179,7 +185,7 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 events.addEventListener('quality', (e) => {
   const tier = config.QUALITY[e.detail.tier];
   if (!tier) return;
-  localStorage.setItem('br.quality', tier.name);
+  store.set('br.quality', tier.name);
   location.reload(); // simplest correct path: every module re-reads ctx.quality at build time
 });
 

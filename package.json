@@ -1,0 +1,14 @@
+{
+  "name": "bullies-royale",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Bullies Royale — browser wrestling brawler (three.js). Main-menu milestone.",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "shots": "node tools/shot.mjs --times 3,12,20,30 --out shots --label menu"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
