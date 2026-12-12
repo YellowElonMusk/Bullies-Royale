@@ -2,6 +2,7 @@
 // Works in the head's REFERENCE frame (see head.js) and converts to rig space with refToRig().
 import * as THREE from 'three';
 import { grid, sweep, splinePath, curve, stations, smooth, gauss, clamp, lerp, TAU, capR, computeNormals } from './kit.js';
+import { rayHit } from './head.js';
 
 /** Direction from the projection centre for longitude phi (0 = front, +PI/2 = left/+X) and latitude lat. */
 export function dir(phi, lat) { return [Math.cos(lat) * Math.sin(phi), Math.sin(lat), Math.cos(lat) * Math.cos(phi)]; }
@@ -90,4 +91,53 @@ export function spike(info, phi, lat, o = {}) {
   const d3 = nrm3([d2[0] + bend[0] * bendAmt, d2[1] + bend[1] * bendAmt, d2[2] + bend[2] * bendAmt]);
   const P3 = [P2[0] + d3[0] * len * 0.3, P2[1] + d3[1] * len * 0.3, P2[2] + d3[2] * len * 0.3];
   return clump([R0, P1, P2, P3], { w, t, up: n, rows, cols });
+}
+
+/* ------------------------------------------------------------------ SDF hair masses (regent, perm, ...) */
+export const sdEllipsoid = (cx, cy, cz, rx, ry, rz, pitch = 0) => {
+  const c = Math.cos(pitch), sn = Math.sin(pitch);
+  return (x, y, z) => {
+    // rotate the query point about X by -pitch around the centre (pitch > 0 tips the front end up)
+    const dy = y - cy, dz = z - cz;
+    const ly = dy * c - dz * sn, lz = dy * sn + dz * c;
+    const px = (x - cx) / rx, py = ly / ry, pz = lz / rz;
+    const k0 = Math.sqrt(px * px + py * py + pz * pz);
+    const qx = px / rx, qy = py / ry, qz = pz / rz;
+    const k1 = Math.sqrt(qx * qx + qy * qy + qz * qz);
+    return k1 < 1e-9 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1)) / k1;
+  };
+};
+export const sminH = (a, b, k) => { const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1); return lerp(b, a, h) - k * h * (1 - h); };
+
+/**
+ * Hair cap whose outer surface is the smooth union of the scalp (offset by `base`) and an extra SDF mass
+ * (`blob(x,y,z)`, reference frame), shrink-wrapped by rays from the head's projection centre. Inside the hairline
+ * the hair surface is used, outside it the surface sinks just below the skin, so the regent rises straight out of
+ * a clean hairline and its visor can overhang the forehead. o.ridge(dirVec, mask) adds small comb grooves (metres).
+ */
+export function blobCap(info, o = {}) {
+  const hl = curve(o.hairline || HAIRLINE);
+  const feather = o.feather ?? 0.05;
+  const latMin = o.latMin ?? -0.8;
+  const rows = o.rows ?? 40, cols = o.cols ?? 64;
+  const base = o.base ?? 0.012, k = o.k ?? 0.03;
+  const hairSDF = (x, y, z) => sminH(info.sdf(x, y, z) - base, o.blob(x, y, z), k);
+  const lats = stations(latMin, Math.PI / 2, rows, o.density || ((l) => 1 + 1.2 * gauss(l, 0.85, 0.35)));
+  const vs = lats.map((l) => (l - latMin) / (Math.PI / 2 - latMin));
+  const C = info.C;
+  const cap = grid(rows, cols, (u, v) => {
+    const sArg = u * TAU - Math.PI;
+    const phi = sArg - 0.3 * Math.sin(sArg);
+    const lat = latMin + v * (Math.PI / 2 - latMin);
+    const d = dir(phi, lat);
+    const edge = hl(Math.abs(phi));
+    const mask = smooth(edge - feather, edge + feather * 0.3, lat);
+    const tSkin = rayHit(info.sdf, C[0], C[1], C[2], d[0], d[1], d[2], -0.0025, 0.4);
+    const tHair = mask > 0 ? rayHit(hairSDF, C[0], C[1], C[2], d[0], d[1], d[2], 0, 0.42) : tSkin;
+    let t = lerp(tSkin, tHair, mask);
+    if (o.ridge) t += o.ridge(d, mask) * mask;
+    return [C[0] + d[0] * t, C[1] + d[1] * t, C[2] + d[2] * t];
+  }, { wrapU: true, vs });
+  cap.mask = (phi, lat) => { const e = hl(Math.abs(phi)); return smooth(e - feather, e + feather * 0.3, lat); };
+  return cap;
 }

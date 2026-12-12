@@ -1,8 +1,187 @@
-// STUB — replaced by the Cinematography builder. Contract: createCameraDirector(ctx) -> { update(dt,t), phase, skipToRing() }
+// Bullies Royale — camera director (Cinematography). Contract:
+//   createCameraDirector(ctx) -> { phase, update(dt, t), skipToRing(), getShot() }
+//
+// Three phases on one continuous move — the camera NEVER shakes (no noise, no impact jolts; only splines, eased
+// blends and critically damped springs):
+//   'drone'    0 → TIMELINE.droneEnd          baked drone flythrough of the avenue   (camera/cinematic.js)
+//   'approach' → TIMELINE.approachEnd         facade climb, crest, swoop to ringside  (camera/cinematic.js)
+//   'ringside' forever                        follow-cam with blended shot changes    (camera/ringside.js)
+// The last 2 s of the approach blend position/look/lens/framing into the *live* ringside rig, so the hand-off lands
+// exactly on the rig's pose with matching (zero) velocity.
+//
+// Events: emits 'phase' {phase} on every change (first emit on the first update, after every module has loaded);
+// listens to 'skip' (time-warp the rest of the intro into ~1.5 s along the same collision-free path) and
+// 'focusFighter' {id|null} (favour that fighter in the ringside framing).
+// URL: ?cam=drone|approach|ring starts in that phase at t = 0. ?campos= (debug camera) leaves the lens untouched.
+//
+// Framing: the menu covers the left ~40 % of a landscape screen during ringside, so the action is composed on the
+// right-third line with camera.filmOffset (an off-axis projection: no perspective tilt, horizon stays level).
+// Lens FOV is designed for the iPhone 15 Pro landscape aspect (852x393) and widened Hor+ for narrower screens;
+// portrait gets a centred, wider framing (the UI shows a rotate prompt there).
+import { clamp, lerp, smoother, smootherstep, wrapAngle, warpHermite } from './curves.js';
+import { bakeCinematic, CH } from './cinematic.js';
+import { createRingsideRig } from './ringside.js';
+
+const DESIGN_ASPECT = 852 / 393;
+const BLEND_IN = 2.0; // seconds of the approach spent blending into the live ringside rig
+const SKIP_DUR = 1.5; // seconds for the skip time-warp
+const MENU_SHIFT = 0.32; // NDC x of the look target in landscape (0.32 -> 66 % across the screen)
+
 export function createCameraDirector(ctx) {
   const { THREE, camera, layout, params } = ctx;
-  const d = { phase: 'ringside', update(dt, t) {
-    const a = t * 0.1; camera.position.set(Math.cos(a) * 12, layout.MAT_Y + 3, Math.sin(a) * 12); camera.lookAt(0, layout.MAT_Y + 1, 0);
-  }, skipToRing() {} };
+  const { TIMELINE, MAT_Y, CAMERA } = layout;
+  const TD = TIMELINE.droneEnd, TE = TIMELINE.approachEnd;
+  const seed = (Number(params.seed) || 1337) >>> 0;
+  const sunDir = new THREE.Vector3(0.25, 0.16, 1.0).normalize(); // ART_BIBLE §3 hell-sun direction
+  const sunAz = Math.atan2(sunDir.x, sunDir.z);
+
+  // ---- rigs --------------------------------------------------------------------------------------------------
+  const rig = createRingsideRig(ctx, { seed, sunAz });
+  // the approach's last control point = where the ringside rig's first shot starts (with a centred fight)
+  const startPos = new THREE.Vector3();
+  {
+    const st = rig._debug;
+    st.desired(0);
+    startPos.copy(st.desPos);
+  }
+  const cin = bakeCinematic(layout, {
+    endPos: [startPos.x, startPos.y, startPos.z],
+    sunDir: [sunDir.x, sunDir.y, sunDir.z],
+    landmarks: { holo: [62, 128, -760] },
+  });
+
+  // ---- clock -------------------------------------------------------------------------------------------------
+  // tc = cinematic clock (0 → TE). Ringside time tau = t - ringT0 (negative while the approach blends into it).
+  const mode = params.cam === 'ring' || params.cam === 'ringside' ? 'ring' : params.cam === 'approach' ? 'approach' : 'drone';
+  const tcOffset = mode === 'approach' ? TD : 0;
+  let ringT0 = mode === 'ring' ? 0 : TE - tcOffset;
+  let warp = null; // { t0, tc0, span }
+  let lastT = 0, tc = mode === 'ring' ? TE : tcOffset;
+
+  // ---- scratch (allocation-free update) ----------------------------------------------------------------------
+  const S = new Float64Array(CH.STRIDE);
+  const pos = new THREE.Vector3(), look = new THREE.Vector3(), dir = new THREE.Vector3();
+  const pose = { roll: 0, fov: CAMERA.fov, shift: 0 };
+  const shot = { phase: 'drone', shot: 'drone', blend: 1, tc: 0, ringTime: 0, warping: false };
+  let lastFov = -1, lastSkew = NaN, lastAspect = -1;
+
+  const d = {
+    phase: mode === 'ring' ? 'ringside' : mode === 'approach' ? 'approach' : 'drone',
+    update,
+    skipToRing,
+    getShot() { return shot; },
+  };
+  let emitted = null;
+
+  // ---- events ------------------------------------------------------------------------------------------------
+  ctx.events?.addEventListener('skip', () => skipToRing());
+  ctx.events?.addEventListener('focusFighter', (e) => rig.setFavourite(e?.detail?.id ?? null));
+
+  function skipToRing() {
+    if (warp || tc >= TE - BLEND_IN - 0.5) return; // already there (or arriving): nothing to skip
+    // Warp the cinematic clock along the same path: leaves at the current speed, arrives at normal speed.
+    warp = { t0: lastT, tc0: tc, span: TE - tc };
+    ringT0 = lastT + SKIP_DUR;
+  }
+
+  function cinematicClock(t) {
+    if (mode === 'ring') return TE;
+    if (warp) {
+      const u = t - warp.t0;
+      if (u >= SKIP_DUR) return TE;
+      return warp.tc0 + warpHermite(Math.max(0, u), SKIP_DUR, warp.span);
+    }
+    return Math.min(TE, t + tcOffset);
+  }
+
+  function setPhase(p) {
+    d.phase = p;
+    if (emitted !== p) { emitted = p; ctx.emit?.('phase', { phase: p }); }
+  }
+
+  // ---- per frame ---------------------------------------------------------------------------------------------
+  function update(dt, t) {
+    lastT = t;
+    tc = cinematicClock(t);
+    setPhase(tc < TD ? 'drone' : tc < TE ? 'approach' : 'ringside');
+    shot.tc = tc; shot.warping = !!warp && t - warp.t0 < SKIP_DUR;
+
+    // weight of the live ringside rig (0 during the intro, ramps over the last BLEND_IN s of the approach)
+    const w = mode === 'ring' ? 1 : smoother((tc - (TE - BLEND_IN)) / BLEND_IN);
+    const tau = t - ringT0;
+    shot.ringTime = tau;
+    if (w > 0) {
+      if (!rig.active) rig.reset(tau);
+      else rig.update(dt, tau);
+    }
+
+    if (w < 1) {
+      cin.sample(Math.min(tc, TE), S);
+      pos.set(S[CH.PX], S[CH.PX + 1], S[CH.PX + 2]);
+      dir.set(S[CH.DX], S[CH.DX + 1], S[CH.DX + 2]);
+      let roll = S[CH.ROLL], fov = S[CH.FOV];
+      if (shot.warping) {
+        // during the warp: no glances/banking (they would whip at 15x), look down the path, a small lens kick
+        const x = clamp((t - warp.t0) / SKIP_DUR, 0, 1), bump = Math.sin(Math.PI * x) ** 2;
+        dir.x = lerp(dir.x, S[CH.BX], bump); dir.y = lerp(dir.y, S[CH.BX + 1], bump); dir.z = lerp(dir.z, S[CH.BX + 2], bump);
+        dir.normalize();
+        roll *= 1 - bump;
+        fov += 7 * bump;
+      }
+      look.copy(pos).addScaledVector(dir, 60);
+      pose.roll = roll; pose.fov = fov; pose.shift = 0;
+      if (w > 0) {
+        const r = rig.out;
+        // look target blends at the rig's distance so the pan is even
+        const dist = r.look.distanceTo(r.pos);
+        look.copy(pos).addScaledVector(dir, lerp(60, dist, w));
+        pos.lerp(r.pos, w);
+        look.lerp(r.look, w);
+        pose.roll = roll * (1 - w);
+        pose.fov = lerp(fov, r.fov, w);
+        pose.shift = w;
+      }
+      shot.shot = tc < TD ? 'drone' : 'approach';
+      shot.blend = w;
+    } else {
+      const r = rig.out;
+      pos.copy(r.pos); look.copy(r.look);
+      pose.roll = 0; pose.fov = r.fov; pose.shift = 1;
+      shot.shot = r.shot; shot.blend = r.blend;
+    }
+    shot.phase = d.phase;
+    apply();
+  }
+
+  function apply() {
+    if (params.campos) return; // main.js pins a debug camera; leave the lens and projection alone
+    camera.position.copy(pos);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(look);
+    if (pose.roll) camera.rotateZ(pose.roll);
+    camera.updateMatrixWorld();
+
+    const aspect = camera.aspect > 0 ? camera.aspect : DESIGN_ASPECT;
+    let fov = pose.fov, shift = 0;
+    if (aspect >= 1) {
+      // Hor+: keep at least the designed horizontal coverage on narrower landscape screens (4:3 tablets, SE)
+      if (aspect < DESIGN_ASPECT) fov = Math.min(fov * 1.45, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * DESIGN_ASPECT / aspect) * 180 / Math.PI);
+      // the menu covers the left ~40 % in landscape: put the action on the right-third line (recordings with
+      // ?hud=0 have no menu and stay centred)
+      shift = params.hud === '0' ? 0 : MENU_SHIFT * pose.shift;
+    } else {
+      // portrait (rotate prompt is up): centred and wider so the ring still fits across
+      fov = Math.min(78, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * 1.6 / aspect) * 180 / Math.PI);
+    }
+    // filmOffset shifts the frustum: optical axis lands at NDC x = shift
+    const skew = -shift * aspect * Math.tan((fov * Math.PI) / 360) * camera.getFilmWidth();
+    if (fov !== lastFov || skew !== lastSkew || aspect !== lastAspect) {
+      camera.fov = fov;
+      camera.filmOffset = skew;
+      camera.updateProjectionMatrix();
+      lastFov = fov; lastSkew = skew; lastAspect = aspect;
+    }
+  }
+
   return d;
 }

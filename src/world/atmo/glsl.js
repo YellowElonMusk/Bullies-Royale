@@ -16,7 +16,7 @@ export const SUN_DIR = new THREE.Vector3(0.25, 0.16, 1.0).normalize();
 // Haze tuning. scene.fog.density is the ground-level extinction per metre; the height falloff and
 // base fraction are baked into the shader as constants (three's fog chunks only expose colour+density).
 export const FOG = {
-  density: 0.00062, // extinction / m at street level (scene.fog.density)
+  density: 0.0005, // extinction / m at street level (scene.fog.density)
   falloff: 1 / 220, // 1/m — dense, lava-lit street haze (scale height 220 m)
   highFalloff: 1 / 1400, // 1/m — thin high-altitude smoke layer (scale height 1.4 km)
   high: 0.12, // density of the high layer relative to the street layer
@@ -27,13 +27,23 @@ const lin = (hex, s = 1) => new THREE.Color(hex).multiplyScalar(s);
 const v3 = (c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
 const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(+x.toFixed(7)));
 
+// scene.fog.color: the far haze seen side-on to the eclipse, a lifted dusky mauve (linear). References
+// (refs/sky, refs/away) show night haze over a lit city as mauve/rose-grey (#886f73, #4c3645), never pure red;
+// PALETTE.fog (#3a0a0c) is far too saturated and dark for a 5 km world (every frame read as one red).
+// Displays as ~#544050 after ACES.
+export const FOG_COLOR = new THREE.Color(0.075, 0.044, 0.058);
+
 // Linear HDR colours of the haze model (shared by fog chunk, sky, mountains, particles).
 export const HAZE = {
-  gain: 3.0, // multiplier applied to scene.fog.color (PALETTE.fog is very dark on its own)
-  sun: new THREE.Color(1.0, 0.3, 0.08).multiplyScalar(1.0), // in-scatter toward the hell-sun
-  sunCore: new THREE.Color(1.0, 0.55, 0.22).multiplyScalar(1.6), // tight forward lobe around the eclipse
-  lava: new THREE.Color(0.38, 0.075, 0.02), // lava/neon underglow of the low haze
-  lavaFalloff: 1 / 170,
+  gain: 1.0, // multiplier applied to scene.fog.color
+  coolMul: new THREE.Vector3(0.72, 0.9, 1.3), // away from the eclipse the haze turns indigo-violet
+  warm: new THREE.Color(0.13, 0.045, 0.016), // broad warming of the whole sun-facing hemisphere
+  sun: new THREE.Color(1.0, 0.34, 0.09), // in-scatter toward the hell-sun
+  sunCore: new THREE.Color(1.0, 0.6, 0.28).multiplyScalar(1.6), // tight forward lobe around the eclipse
+  lava: new THREE.Color(0.16, 0.042, 0.014), // lava underglow of the street haze
+  lavaFalloff: 1 / 140,
+  neon: new THREE.Color(0.07, 0.018, 0.1), // magenta-violet neon glow band at sign height (cool counterweight)
+  neonFalloff: 1 / 480,
 };
 
 // Unit vectors spanning the plane perpendicular to SUN_DIR (for polar coordinates around the sun).
@@ -57,6 +67,10 @@ export const GLSL_ATMO = /* glsl */ `
 #define BR_HAZE_SUNCORE ${v3(HAZE.sunCore)}
 #define BR_HAZE_LAVA ${v3(HAZE.lava)}
 #define BR_LAVA_FALLOFF ${f(HAZE.lavaFalloff)}
+#define BR_HAZE_NEON ${v3(HAZE.neon)}
+#define BR_NEON_FALLOFF ${f(HAZE.neonFalloff)}
+#define BR_HAZE_WARM ${v3(HAZE.warm)}
+#define BR_HAZE_COOLMUL vec3(${f(HAZE.coolMul.x)}, ${f(HAZE.coolMul.y)}, ${f(HAZE.coolMul.z)})
 
 // Optical depth of the haze between camera c and point p: analytic integral of
 // density * ( exp(-k1 (y - floor)) + high * exp(-k2 (y - floor)) ) along the segment.
@@ -72,14 +86,20 @@ float brFogOD( vec3 c, vec3 p, float density ) {
 }
 
 // In-scattered haze colour seen along direction dir; h = representative height of the haze crossed.
+// Warm toward the eclipse, cool indigo-violet away from it (one constant fog colour looks fake), lava-orange
+// near the streets with a magenta-violet neon band above it.
 vec3 brFogTint( vec3 dir, float h, vec3 baseCol ) {
-  float s = max( dot( dir, BR_SUN_DIR ), 0.0 );
-  vec3 c = baseCol * BR_FOG_GAIN;
-  c += BR_HAZE_SUN * ( 0.22 * pow( s, 8.0 ) + 0.75 * pow( s, 40.0 ) );
+  float sd = dot( dir, BR_SUN_DIR );
+  float s = max( sd, 0.0 );
+  vec3 c = baseCol * BR_FOG_GAIN * mix( vec3( 1.0 ), BR_HAZE_COOLMUL, max( - sd, 0.0 ) );
+  c += BR_HAZE_WARM * ( s * s * s );
+  c += BR_HAZE_SUN * ( 0.18 * pow( s, 8.0 ) + 0.6 * pow( s, 40.0 ) );
   #ifndef BR_FOG_NO_CORE   // per-vertex users (big billboards) skip the razor-thin lobe: it can't be interpolated
     c += BR_HAZE_SUNCORE * pow( s, 300.0 );
   #endif
-  c += BR_HAZE_LAVA * exp( - max( h, 0.0 ) * BR_LAVA_FALLOFF );
+  float hh = max( h, 0.0 );
+  c += BR_HAZE_LAVA * exp( - hh * BR_LAVA_FALLOFF );
+  c += BR_HAZE_NEON * smoothstep( 15.0, 170.0, hh ) * exp( - hh * BR_NEON_FALLOFF );   // above the lava-lit street layer
   return c;
 }
 

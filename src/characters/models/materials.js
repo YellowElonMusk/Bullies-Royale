@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { detailMap } from './textures.js';
 
-export function makeMaterials(atlasTex, { quality = 'med', hairColor = 0x222222, skinSheen = 0xff8a6a } = {}) {
+const lerp = (a, b, t) => a + (b - a) * t;
+
+export function makeMaterials(atlasTex, { quality = 'med', hairColor = 0x222222, skinSheen = 0xff8a6a, hairGloss = 0, hairDetail = 'hair', glassOpacity = 1 } = {}) {
   const low = quality === 'low';
   const det = (kind, s) => (low ? {} : { normalMap: detailMap(kind), normalScale: new THREE.Vector2(s, s) });
   const common = { vertexColors: true, map: atlasTex };
@@ -30,11 +32,12 @@ export function makeMaterials(atlasTex, { quality = 'med', hairColor = 0x222222,
       clearcoat: 0.75, clearcoatRoughness: 0.22,
       ...det('leather', 0.45),
     }),
+    // hairGloss (0..1): pomade shine (regent, slicked perm) -> lacquer-like clearcoat over darker base
     hair: new THREE.MeshPhysicalMaterial({
-      ...common, roughness: 0.4, metalness: 0, specularIntensity: 0.7,
+      ...common, roughness: lerp(0.4, 0.28, hairGloss), metalness: 0, specularIntensity: lerp(0.7, 1.0, hairGloss),
       sheen: 0.7, sheenRoughness: 0.35, sheenColor: new THREE.Color(hairColor).lerp(new THREE.Color(0xffffff), 0.45).multiplyScalar(0.6),
-      clearcoat: 0.35, clearcoatRoughness: 0.3,
-      ...det('hair', 0.6),
+      clearcoat: lerp(0.35, 1.0, hairGloss), clearcoatRoughness: lerp(0.3, 0.1, hairGloss),
+      ...det(hairDetail, hairDetail === 'curl' ? 1.0 : 0.6),
     }),
     eye: new THREE.MeshPhysicalMaterial({
       ...common, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.9,
@@ -42,8 +45,10 @@ export function makeMaterials(atlasTex, { quality = 'med', hairColor = 0x222222,
     metal: new THREE.MeshPhysicalMaterial({
       ...common, color: 0xffffff, roughness: 0.24, metalness: 1.0, clearcoat: 0.3, clearcoatRoughness: 0.2,
     }),
+    // tinted lenses: glassOpacity < 1 lets the eyes show faintly through (refs: aviators, eyes just visible)
     glass: new THREE.MeshPhysicalMaterial({
       ...common, roughness: 0.06, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1,
+      transparent: glassOpacity < 1, opacity: glassOpacity,
     }),
   };
   for (const [k, m] of Object.entries(M)) m.name = 'bully-' + k;

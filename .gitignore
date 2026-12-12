@@ -1,3 +1,6 @@
 node_modules/
 dist/
 shots/
+
+# User-supplied design sheets: reference only. They carry third-party game branding, so they stay out of git.
+refs/user/

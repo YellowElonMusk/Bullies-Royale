@@ -9,19 +9,23 @@
 import * as THREE from 'three';
 import { GLSL_ATMO, GLSL_NOISE, COLORS, glslVec3 as v3 } from './glsl.js';
 
-// Linear HDR (pre-exposure). Calibrated against ACES: 0.01 ≈ near black, 0.12 ≈ blood red, 0.5 ≈ hot orange.
+// Linear HDR (pre-exposure). Calibrated against ACES (exposure 1.05): 0.015 ≈ warm near-black,
+// 0.05 ≈ dusky mauve, 0.1 ≈ mid haze, 0.5 ≈ hot orange. Saturation is kept for the eclipse, fire and neon;
+// smoke and open sky are low-chroma violet/mauve greys (see refs/sky, refs/away).
 const C = {
-  top: new THREE.Color(0.010, 0.0016, 0.0024),
-  mid: new THREE.Color(0.075, 0.008, 0.008),
-  horizon: new THREE.Color(0.30, 0.055, 0.02),
-  smoke: new THREE.Color(0.016, 0.0065, 0.0055),
-  fire: new THREE.Color(0.46, 0.06, 0.013),
-  fireHot: new THREE.Color(1.1, 0.36, 0.09),
+  top: new THREE.Color(0.016, 0.011, 0.02), // zenith: violet near-black, never pure black
+  mid: new THREE.Color(0.042, 0.027, 0.046), // mid sky, side-on/away from the eclipse: smoky mauve-violet
+  midWarm: new THREE.Color(0.10, 0.038, 0.024), // mid sky on the eclipse side: rust
+  smoke: new THREE.Color(0.017, 0.012, 0.017), // unlit smoke body
+  fire: new THREE.Color(0.40, 0.11, 0.05), // cloud base lit by fires / lava fields: oxide / rose-orange
+  fireHot: new THREE.Color(1.1, 0.40, 0.12),
+  neonA: new THREE.Color(0.15, 0.03, 0.15), // cloud base over the city: magenta neon spill
+  neonB: new THREE.Color(0.05, 0.05, 0.17), // ... and blue-violet districts
   flash: new THREE.Color(0xc9a8ff).multiplyScalar(5.0),
-  coronaHot: new THREE.Color(1.0, 0.85, 0.65).multiplyScalar(9.0),
-  corona: new THREE.Color(1.0, 0.45, 0.12).multiplyScalar(3.6),
-  coronaDeep: new THREE.Color(1.0, 0.16, 0.03).multiplyScalar(1.4),
-  halo: new THREE.Color(1.0, 0.26, 0.06).multiplyScalar(0.45),
+  coronaHot: new THREE.Color(1.0, 0.82, 0.6).multiplyScalar(7.0),
+  corona: new THREE.Color(1.0, 0.45, 0.13).multiplyScalar(2.6),
+  coronaDeep: new THREE.Color(1.0, 0.2, 0.05).multiplyScalar(1.3),
+  halo: new THREE.Color(1.0, 0.32, 0.09).multiplyScalar(0.45),
   disc: new THREE.Color(0x120203).multiplyScalar(0.06),
   erupt: new THREE.Color(1.0, 0.3, 0.06).multiplyScalar(1.6),
 };
@@ -54,10 +58,13 @@ ${GLSL_ATMO}
 ${GLSL_NOISE}
 #define SKY_TOP ${v3(C.top)}
 #define SKY_MID ${v3(C.mid)}
-#define SKY_HOR ${v3(C.horizon)}
+#define SKY_MID_WARM ${v3(C.midWarm)}
 #define SMOKE ${v3(C.smoke)}
 #define FIRE ${v3(C.fire)}
 #define FIRE_HOT ${v3(C.fireHot)}
+#define NEON_A ${v3(C.neonA)}
+#define NEON_B ${v3(C.neonB)}
+#define DECK_Y 1700.0
 #define FLASH_COL ${v3(C.flash)}
 #define CORONA_HOT ${v3(C.coronaHot)}
 #define CORONA ${v3(C.corona)}
@@ -99,9 +106,13 @@ void main() {
   float up = clamp( h, 0.0, 1.0 );
   float cs = dot( d, BR_SUN_DIR );
 
-  // ---- 1. base gradient: black zenith -> blood red -> hot horizon band
-  vec3 col = mix( SKY_MID, SKY_TOP, smoothstep( 0.03, 0.55, up ) );
-  col += SKY_HOR * exp( - up * 14.0 );
+  // horizontal "toward the eclipse" factor: the sun side of the sky is hot, the far side cool
+  vec2 dh = normalize( d.xz + 1e-5 );
+  float warmSide = smoothstep( 0.15, 0.98, dot( dh, normalize( BR_SUN_DIR.xz ) ) );
+
+  // ---- 1. base gradient: violet near-black zenith -> smoky mauve (rust on the eclipse side)
+  vec3 midCol = mix( SKY_MID, SKY_MID_WARM, warmSide * warmSide );
+  vec3 col = mix( midCol, SKY_TOP, smoothstep( 0.04, 0.6, up ) );
 
   // ---- 2. horizon haze: identical model to the scene fog, ray to "infinity" (8 km) or to the ground
   float dist = 8000.0;
@@ -114,35 +125,44 @@ void main() {
     float lf = brFbm3( gp.xz * 0.0011 + 4.0 );
     float cracks = smoothstep( 0.035, 0.0, abs( brNoise( gp.xz * 0.006 ) - 0.5 ) );
     float lava = smoothstep( 0.58, 0.8, lf ) + cracks * smoothstep( 0.45, 0.62, lf ) * 0.6;
-    col = vec3( 0.018, 0.008, 0.006 ) + vec3( 1.0, 0.22, 0.03 ) * lava * ( 1.2 + 0.4 * sin( t * 0.7 + lf * 20.0 ) );
+    col = vec3( 0.02, 0.012, 0.012 ) + vec3( 1.0, 0.22, 0.03 ) * lava * ( 1.2 + 0.4 * sin( t * 0.7 + lf * 20.0 ) );
     if ( dist >= 8000.0 ) hazeA = 1.0;
   }
   col = mix( col, haze.rgb, hazeA );
 
-  // ---- 3. churning smoke ceiling lit from beneath by hellfire (domain-warped fbm on a cloud deck),
-  //         composited over the haze and dissolving into it toward the horizon
+  // ---- 3. churning smoke ceiling lit from beneath: neon spill over the city, hellfire beyond it and
+  //         toward the eclipse. Domain-warped fbm on a deck at DECK_Y (parallax with the camera),
+  //         composited over the haze and dissolving into it toward the horizon.
   float cloud = 0.0;
   if ( h > -0.02 ) {
     float hh = max( h, 0.0 ) + 0.07;
-    vec2 uv = d.xz / hh * 0.55;                // perspective projection onto the deck
-    uv += vec2( 0.012, 0.022 ) * t;            // slow drift
+    float dz = max( DECK_Y - uCamPos.y, 300.0 );
+    vec2 hit = uCamPos.xz + d.xz * ( dz / hh );          // where the view ray meets the deck (m)
+    vec2 uv = hit * ( 0.55 / 1500.0 );
+    uv += vec2( 0.012, 0.022 ) * t;                      // slow drift
     vec2 q = vec2( brFbm3( uv * 0.45 + vec2( 0.0, t * 0.012 ) ),
                    brFbm3( uv * 0.45 + vec2( 5.2, 1.3 ) - vec2( t * 0.010, 0.0 ) ) );
     vec2 w = uv + 2.4 * q + vec2( t * 0.02, - t * 0.008 );
     float n = brFbm5( w );
-    // second tap displaced toward the light (the burning city / horizon) -> billow relief
-    float n2 = brFbm3( w + normalize( d.xz + 1e-4 ) * 0.12 );
+    // second tap displaced toward the horizon -> billow relief (bright undersides, dark tops)
+    float n2 = brFbm3( w + dh * 0.12 );
     cloud = smoothstep( 0.26, 0.62, n );
     float relief = clamp( ( n - n2 ) * 7.0 + 0.3, 0.0, 1.0 );
     relief *= relief;
-    // big slow "fire zones": parts of the ceiling above big fires glow much hotter
+    // what lights the deck from below: the city's neon (within ~3.5 km of the tower), big fires, the horizon
+    float cityGlow = smoothstep( 4200.0, 900.0, length( hit ) );
     float zone = smoothstep( 0.45, 0.9, brNoise( uv * 0.1 + q * 0.7 + 3.7 ) );
     float horizonLit = exp( - up * 4.0 );
     float sunLit = pow( max( cs, 0.0 ), 10.0 );
-    vec3 fire = FIRE * ( 0.16 + 1.0 * horizonLit + 1.4 * zone * ( 0.3 + horizonLit ) ) + FIRE_HOT * sunLit * 0.5;
-    vec3 cloudCol = mix( SMOKE, fire, relief );
-    cloudCol *= mix( 1.0, 0.35, smoothstep( 0.62, 0.95, n ) );            // thick cores self-shadow
-    cloudCol += FIRE_HOT * sunLit * cloud * pow( 1.0 - cloud, 2.0 ) * 3.0;  // backlit silver (fire) lining
+    // lava streets light the whole deck a dull oxide; big fires light hot zones; neon districts spill
+    // magenta / blue-violet in patches (not an even wash)
+    float fireAmt = 0.14 + 0.6 * horizonLit * ( 0.25 + 0.75 * warmSide ) + 1.0 * zone * ( 0.2 + horizonLit );
+    float nz = brNoise( hit * 0.00035 + 9.1 );
+    vec3 neon = mix( NEON_A, NEON_B, smoothstep( 0.45, 0.75, nz ) ) * smoothstep( 0.25, 0.6, abs( nz - 0.5 ) * 2.0 + 0.2 );
+    vec3 under = FIRE * fireAmt + neon * cityGlow * ( 1.0 - 0.5 * warmSide * horizonLit ) * 1.3 + FIRE_HOT * sunLit * 0.5;
+    vec3 cloudCol = SMOKE * ( 0.7 + 0.6 * n ) + under * ( 0.2 + 0.8 * relief );
+    cloudCol *= mix( 1.0, 0.4, smoothstep( 0.62, 0.95, n ) );               // thick cores self-shadow
+    cloudCol += FIRE_HOT * sunLit * cloud * pow( 1.0 - cloud, 2.0 ) * 3.0;  // backlit (fire) lining
     // lightning flash lighting the inside of the clouds
     float fdot = dot( d, uFlashDir ) - 1.0;
     float fl = uFlash * ( exp( fdot * 70.0 ) + 0.06 * exp( fdot * 14.0 ) );
@@ -205,7 +225,9 @@ void main() {
     col += BR_HAZE_SUN * rays * rf * 0.05;
   }
 
-  // ---- 5. the hell-sun: black disc, roaring flame corona, halo, anamorphic streak
+  // ---- 5. the hell-sun: black disc, thin white-gold limb, flame tongues, faint streamers, halo.
+  //         Kept below the white clip so the tone mapper preserves gold -> orange -> red (refs/lava: hot
+  //         cores desaturate to white-yellow only in a thin band).
   {
     float x = ( a - SUN_R ) / SUN_R;               // distance beyond the limb in disc radii
     float u = th / 6.2831853 + 0.5;
@@ -214,16 +236,18 @@ void main() {
     if ( x > -0.05 && x < 4.0 ) {
       float xf = max( x, 0.0 );
       float fl = coronaFlames( u, xf, t );
-      float tongue = smoothstep( 0.0, 0.5, fl - xf * 0.55 );     // tongues reach further where fl is high
-      float inner = exp( - xf * 16.0 );                           // razor-thin white-hot limb
-      sun += CORONA_HOT * inner * ( 0.5 + fl );
-      sun += mix( CORONA_DEEP, CORONA, smoothstep( 0.1, 0.8, tongue ) ) * tongue * ( 1.4 - 0.25 * xf );
+      // flame tongues: reach further where fl is high, thin out and redden toward the tips
+      float tongue = smoothstep( 0.0, 0.22, fl - 0.12 - xf * 0.55 );
+      float limb = exp( - xf * 30.0 );                              // razor-thin white-hot limb
+      float streamer = tileNoise( vec2( u * 56.0, t * 0.04 ), 56.0 );
+      streamer = streamer * streamer * streamer * exp( - xf * 1.1 ) * smoothstep( 0.0, 0.25, xf );
+      sun += CORONA_HOT * limb * ( 0.45 + 0.7 * fl );
+      sun += mix( CORONA, CORONA_DEEP, smoothstep( 0.0, 0.8, xf ) ) * tongue * exp( - xf * 0.8 ) * 1.25;
+      sun += CORONA * exp( - xf * 3.0 ) * 0.35;                     // soft inner glow under the flames
+      sun += CORONA_DEEP * streamer * 0.9;
       sun *= roar;
     }
     sun += HALO * ( exp( - a / 0.25 ) * 0.6 + exp( - a / 0.09 ) * 1.6 );
-    // anamorphic streak along the great circle through the sun's horizontal tangent
-    float azi = abs( dot( d, BR_SUN_U ) );
-    sun += CORONA * 0.25 * exp( - abs( dot( d, BR_SUN_V ) ) * 170.0 ) * exp( - azi * 3.0 ) * step( 0.0, cs );
     float cloudVeil = 1.0 - 0.6 * cloud * smoothstep( 0.1, 0.22, h );
     col += sun * cloudVeil * ( uEnv > 0.5 ? 0.35 : 1.0 );
     // the black disc (eclipse) with a faint mottled ember surface

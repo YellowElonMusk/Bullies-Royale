@@ -1,12 +1,14 @@
 // Bullies Royale — roster data shared by character models (characters/bullies.js), the fight director
 // and the menu UI. Original characters; no real people, brands, teams or gang/clan emblems.
+// qb and bosozoku follow the user's design sheets (refs/user/, local only); jock and yakuza are our own designs.
+// Never copy third-party game branding from the sheets (logos, school names, mascots, character names).
 export const ROSTER = {
   qb: {
     id: 'qb', team: 'USA', country: 'United States', flag: '🇺🇸',
     name: 'Chad "Blindside" Maverick', short: 'BLINDSIDE', archetype: 'Varsity Quarterback',
     height: 1.9, build: 'athletic',
-    look: 'Royal-blue varsity football jersey #1 over exaggerated shoulder pads, white football pants, knee pads, cleats, eye-black stripes, frosted-tip swoop hair, smug grin, chin up.',
-    colors: { primary: 0x1f4fd6, secondary: 0xffffff, accent: 0xff2a3d, skin: 0xe8b796, hair: 0xf3d27a },
+    look: 'USER DESIGN SHEET (refs/user/qb-sheet.jpg): navy wool varsity jacket with cream leather sleeves, navy/cream striped rib collar, cuffs and hem, chenille cream "H" patch on the left chest, arched "HELLHOUNDS" lettering + a snarling hellhound head on the back; navy football jersey with a big cream "12" underneath; dirty cream football pants ending just below the knee with thigh and knee pad bulges, dark belt; white crew socks with two navy bands; chunky white trainers; swept-back wavy dirty-blond hair, square jaw, freckles, a scuff on the cheekbone, chin up, smug half-lidded stare. Props: navy helmet with a cream "H", a football.',
+    colors: { primary: 0x1b2a4a, secondary: 0xe6dcc2, accent: 0xf2efe6, skin: 0xe2ad8c, hair: 0xc99a52 },
     tagline: 'Peaked in high school. Plans to stay there forever.',
     signatures: ['Trip & Point', 'Locker Stuffer', 'Atomic Wedgie', 'Spike-the-Ball Taunt'],
     stats: { power: 3, speed: 5, dirty: 4, taunt: 5 },
@@ -25,10 +27,10 @@ export const ROSTER = {
     id: 'bosozoku', team: 'JPN', country: 'Japan', flag: '🇯🇵',
     name: 'Ryuji "Yoroshiku" Kuroda', short: 'YOROSHIKU', archetype: 'Bōsōzoku Gang Leader (暴走族)',
     height: 1.78, build: 'lean',
-    look: 'Ankle-length white tokkōfuku (特攻服) coat worn open, purple lining, gold kanji embroidery down sleeves and back (天上天下唯我独尊, 喧嘩上等, 夜露死苦), sarashi belly wrap, baggy bontan trousers, giant glossy black regent pompadour, red-and-white hachimaki headband, surgical mask pulled down to the chin, white boots.',
-    colors: { primary: 0xf4f1ea, secondary: 0x5a1a8c, accent: 0xd4a24c, skin: 0xe9c09a, hair: 0x0c0c10 },
+    look: 'USER DESIGN SHEET (refs/user/bosozoku-sheet.jpg): black satin sukajan-style varsity jacket with cream sleeves and red/black/cream striped rib trim, gold embroidered dragons climbing both front panels; on the back big gold kanji 暴走族 above a red sun disc over gold waves (NO rising-sun rays — that flag is offensive to many players); white ribbed tank top; black belt with a silver wallet chain; very wide black trousers (bontan cut) breaking over chunky white sneakers; messy spiky bleached-blond hair (dark roots), black sunglasses pushed up on the head, small hoop earrings, a plaster on the cheek, a cigarette at the corner of the mouth with a faint ember, chin raised, bored-dangerous stare.',
+    colors: { primary: 0x121216, secondary: 0xe4d8bf, accent: 0xd4a24c, red: 0xb3121e, skin: 0xe6bb93, hair: 0xe6c47e },
     tagline: 'Revs an invisible motorcycle before every punch.',
-    signatures: ['Engine-Rev Taunt', 'Pompadour Headbutt', 'Midnight Dropkick', 'Wheelie Slam'],
+    signatures: ['Engine-Rev Taunt', 'Peroxide Headbutt', 'Midnight Dropkick', 'Wheelie Slam'],
     stats: { power: 3, speed: 4, dirty: 4, taunt: 5 },
   },
   yakuza: {

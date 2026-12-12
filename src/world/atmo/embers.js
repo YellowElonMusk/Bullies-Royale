@@ -9,7 +9,7 @@ import { GLSL_ATMO } from './glsl.js';
 
 // [box size m, count at particles=1, size range m, rise m/s range, swirl amplitude m]
 const EMBER_LAYERS = [
-  { box: 36, count: 900, size: [0.04, 0.14], rise: [0.5, 1.8], swirl: 0.8 },
+  { box: 36, count: 900, size: [0.012, 0.04], rise: [0.5, 1.8], swirl: 0.8 },
   { box: 240, count: 1100, size: [0.3, 0.8], rise: [2.5, 6.0], swirl: 6.0 },
   { box: 1500, count: 1100, size: [2.2, 5.5], rise: [7.0, 18.0], swirl: 40.0 },
 ];
@@ -42,10 +42,12 @@ void main() {
   float px = aSeed.x * uScale / dist;
   float a = 1.0;
   if ( px < 1.6 ) { a = px / 1.6; px = 1.6; }                     // sub-pixel: fade instead of shimmer
-  gl_PointSize = min( px, 48.0 );
+  // cap the sprite: a 40 px ember right in front of the lens reads as a bokeh ball, not a spark
+  if ( px > 9.0 ) { a *= 9.0 / px; px = 9.0; }
+  gl_PointSize = px;
   vec3 e = abs( rel ) / ( 0.5 * box );
   a *= 1.0 - smoothstep( 0.7, 1.0, max( e.x, max( e.y, e.z ) ) ); // no popping when wrapping
-  a *= smoothstep( 0.25, 1.2, dist );                              // never blob the lens
+  a *= smoothstep( 0.8, 3.0, dist );                               // never blob the lens
   a *= exp( - brFogOD( uCamPos, wp, uFogDensity ) );               // haze extinction (additive => attenuate)
   float flick = 0.55 + 0.45 * sin( t * ( 4.0 + 7.0 * aSeed.z ) + ph * 7.0 );
   float heat = clamp( aSeed.w * ( 0.75 + 0.25 * flick ), 0.0, 1.0 );

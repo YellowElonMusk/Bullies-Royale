@@ -91,7 +91,7 @@ void main() {
   vLocalY = corner.y;
   vLocalX = corner.x;
   vAlpha = smoothstep( 0.0, 0.06, age ) * pow( 1.0 - age, 0.85 );
-  vHeat = aPuff.w * ( 1.0 - smoothstep( 0.0, 0.16, age ) );
+  vHeat = aPuff.w * ( 1.0 - smoothstep( 0.0, 0.3, age ) );
   vFog = brHellFog( uCamPos, c, uFogColor, uFogDensity * aMisc.w );
 }`;
 
@@ -111,7 +111,8 @@ void main() {
   float a = min( dens * vAlpha * uOpacity, 0.92 ) * smoothstep( 0.5, 0.32, length( vec2( vLocalX, vLocalY ) ) );
   if ( a < 0.004 ) discard;
   float below = 0.5 - vLocalY;                                   // 1 at the bottom of the puff
-  vec3 smoke = mix( vec3( 0.006, 0.004, 0.004 ), vec3( 0.07, 0.024, 0.012 ), clamp( tx.g * 0.55 + below * 0.45, 0.0, 1.0 ) );
+  // rose-grey smoke lit from below by the city / crater (a black puff reads as a hole in the sky)
+  vec3 smoke = mix( vec3( 0.022, 0.016, 0.019 ), vec3( 0.13, 0.055, 0.045 ), clamp( tx.g * 0.55 + below * 0.45, 0.0, 1.0 ) );
   vec3 fire = vec3( 1.0, 0.26, 0.04 ) * vHeat * vHeat * ( 0.2 + 1.0 * tx.g * below * below ) * 1.6;
   vec3 col = smoke + fire + vec3( 0.6, 0.55, 0.9 ) * uFlash * 0.08 * tx.g;
   col = mix( col, vFog.rgb, vFog.a );
@@ -156,7 +157,7 @@ export function createSmoke(ctx, { atlas, volcanoes = [] }) {
     const rate = (14 + 6 * rng()) / H;
     for (let i = 0; i < puffsVolc; i++) {
       push(v.top.x, v.top.y - 60, v.top.z, H, i / puffsVolc + rng() * 0.05,
-        260 + 120 * rng(), 1700 + 600 * rng(), 1.6, rate, (rng() - 0.5) * 0.03, 0.18);
+        260 + 120 * rng(), 1700 + 600 * rng(), 1.6, rate, (rng() - 0.5) * 0.03, 0.4);
     }
   }
   geo.setAttribute('aBase', new THREE.InstancedBufferAttribute(base, 4));

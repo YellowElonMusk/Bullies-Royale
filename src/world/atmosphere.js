@@ -9,14 +9,19 @@
 //  * scene.environment: PMREM of the sky (env mode: burning city below the horizon) + neon strips.
 import * as THREE from 'three';
 import { installHellFog } from './atmo/fogpatch.js';
-import { FOG, SUN_DIR } from './atmo/glsl.js';
+import { FOG, FOG_COLOR, SUN_DIR } from './atmo/glsl.js';
 import { createSky } from './atmo/sky.js';
 import { createMountains, VOLCANOES } from './atmo/mountains.js';
 import { lightningAt } from './atmo/lightning.js';
 import { atmoState } from './atmo/state.js';
 
-const KEY_INTENSITY = 1.6;
-const HEMI_INTENSITY = 0.55;
+// ART_BIBLE §9 "Infernal neon night": the eclipse key is a backlight/rim (≈1.2), the fill a low hemisphere.
+// The hemisphere's sky colour leans violet instead of #3a0d12: tops of things pick up the cool smoke-sky,
+// undersides the lava bounce — the warm/cool split the references show (refs/away, refs/tower).
+const KEY_INTENSITY = 1.2;
+const HEMI_SKY = 0x3a2440;
+const HEMI_GROUND = 0xff4a1a;
+const HEMI_INTENSITY = 0.4;
 const ENV_INTENSITY = 0.75;
 
 export function createAtmosphere(ctx) {
@@ -25,9 +30,11 @@ export function createAtmosphere(ctx) {
 
   // ---- fog (must be installed before any material compiles; atmosphere loads first in main.js)
   installHellFog();
-  const fogBase = new THREE.Color(PALETTE.fog);
-  scene.fog = new THREE.FogExp2(PALETTE.fog, FOG.density);
-  scene.background = new THREE.Color(PALETTE.fog); // fallback clear colour; the dome covers it
+  // FOG_COLOR (lifted dusky mauve) replaces PALETTE.fog, which read as one flat red (see glsl.js).
+  const fogBase = FOG_COLOR.clone();
+  scene.fog = new THREE.FogExp2(0xffffff, FOG.density);
+  scene.fog.color.copy(fogBase);
+  scene.background = fogBase.clone(); // fallback clear colour; the dome covers it
   atmoState.fogDensity = FOG.density;
 
   // ---- sky + mountains
@@ -44,8 +51,8 @@ export function createAtmosphere(ctx) {
   key.target.position.set(0, 0, 0);
   key.castShadow = false;
   scene.add(key, key.target);
-  const hemiSky = new THREE.Color(0x5a1010), hemiFlash = new THREE.Color(0x9a88ff);
-  const hemi = new THREE.HemisphereLight(0x5a1010, 0xff3a10, HEMI_INTENSITY);
+  const hemiSky = new THREE.Color(HEMI_SKY), hemiFlash = new THREE.Color(0x9a88ff);
+  const hemi = new THREE.HemisphereLight(HEMI_SKY, HEMI_GROUND, HEMI_INTENSITY);
   hemi.name = 'BR.hellHemi';
   scene.add(hemi);
 

@@ -3,8 +3,9 @@
 // Pipeline (EffectComposer, HalfFloat HDR targets):
 //   RenderPass (linear HDR, MSAA via target samples when quality.msaa > 0)
 //   -> HellBloomPass (UnrealBloomPass at quality.bloomRes; soft-knee prefilter; result kept in its own texture)
-//   -> Grade pass (bloom add, edge CA, vignette, exposure + ACES/AgX tone map, sRGB, lift/gamma/gain,
-//      split toning, grain) — this is OutputPass + grading folded into one full-res pass
+//   -> LightShafts (two tiny passes at 1/4 res: eclipse god rays, only while the eclipse is near the frame)
+//   -> Grade pass (bloom + shaft add, exposure + ACES/AgX tone map, sRGB, gentle grade: shadow desaturation,
+//      split toning, lift) — OutputPass + grading folded into one full-res pass. No grain/CA/vignette.
 //   -> FXAA (only when quality.msaa == 0)
 // Full-res passes: scene + grade (+ FXAA). Bloom runs at bloomRes (≈ 0.6 full-res equivalents total).
 //
@@ -23,12 +24,12 @@ import { SUN_DIR } from '../world/atmo/glsl.js';
 import { GradeShader } from './grade.js';
 import { sanitizeFogMaterials } from '../world/atmo/fogpatch.js';
 
-const EXPOSURE = 1.0;
+const EXPOSURE = 1.05; // ART_BIBLE §9
 // UnrealBloomPass composites 5 mips × ~0.65 × 3.0, so strength 0.08 ≈ 0.6× the above-threshold energy.
 const BLOOM_STRENGTH = 0.09;
 const BLOOM_THRESHOLD = 1.0;
 const BLOOM_RADIUS = 0.25;
-const SHAFT_STRENGTH = 0.45;
+const SHAFT_STRENGTH = 0.3; // subtle: beams should be felt in the haze, not seen as stripes
 const USE_AGX = false; // ACES reads punchier on fire/neon; AgX kept as an option for comparison
 
 export function createPost(ctx) {
@@ -99,7 +100,7 @@ export function createPost(ctx) {
   let fxaa = null;
   if (!msaa) { fxaa = new FXAAPass(); composer.addPass(fxaa); }
 
-  // debug: ?post=nobloom|nograde for look-dev comparisons
+  // debug: ?post=nobloom, ?grade=0..1 (A/B the grade), ?noshafts=1 for look-dev comparisons
   if (params.post === 'nobloom') U.uBloomMix.value = 0;
   if (params.grade !== undefined) U.uGradeMix.value = Number(params.grade);
 
@@ -113,7 +114,6 @@ export function createPost(ctx) {
   return {
     composer, bloom, grade, fxaa, shafts,
     render(dt, t) {
-      U.uTime.value = t;
       if (bloom) U.tBloom.value = bloom.texture;
       composer.render(dt);
     },

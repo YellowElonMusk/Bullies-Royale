@@ -5,7 +5,8 @@
 // The coat skirt is skinned to hips + thighs (+ a little shin) with soft weights so it follows the legs.
 import { smooth, gauss, agauss, lerp, clamp, TAU, grid, rigid, shell, curve, capR, sweep, splinePath } from './kit.js';
 import { addHead } from './assemble.js';
-import { hairCap, refToRig, surf, dir, band, clump } from './hair.js';
+import * as THREE from 'three';
+import { refToRig, surf, dir, band, clump, blobCap, sdEllipsoid } from './hair.js';
 import { paintEye, paintFaceBase, hex, shade, speckle, CJK_SERIF, verticalText } from './textures.js';
 
 export function buildBosozoku(C) {
@@ -35,16 +36,18 @@ export function buildBosozoku(C) {
   // ------------------------------------------------------------------ tokkōfuku: ankle-length open coat (shell, purple lining)
   const yc0 = L.ankleY + 0.07 * k, yc1 = cY + 0.065 * k;
   const coat = body.torsoShape({
-    a: [[yc0, 0.34], [L.kneeY - 0.15 * k, 0.315], [L.kneeY, 0.29], [L.hipY - 0.12 * k, 0.25], [L.hipY, 0.222], [L.waistY, 0.205], [L.pecY - 0.08 * k, 0.21], [L.pecY, 0.225],
-      [L.armpitY, 0.235], [cY - 0.03 * k, 0.258], [cY + 0.02 * k, 0.228], [cY + 0.045 * k, 0.15], [yc1, 0.098]],
-    b: [[yc0, 0.29], [L.kneeY - 0.15 * k, 0.265], [L.kneeY, 0.24], [L.hipY - 0.12 * k, 0.185], [L.hipY, 0.158], [L.waistY, 0.142], [L.pecY - 0.08 * k, 0.14], [L.pecY, 0.15],
+    a: [[yc0, 0.37], [L.kneeY - 0.15 * k, 0.325], [L.kneeY, 0.29], [L.hipY - 0.12 * k, 0.25], [L.hipY, 0.222], [L.waistY, 0.205], [L.pecY - 0.08 * k, 0.21], [L.pecY, 0.225],
+      [L.armpitY, 0.245], [cY - 0.03 * k, 0.276], [cY + 0.02 * k, 0.246], [cY + 0.045 * k, 0.156], [yc1, 0.098]],
+    b: [[yc0, 0.3], [L.kneeY - 0.15 * k, 0.268], [L.kneeY, 0.24], [L.hipY - 0.12 * k, 0.185], [L.hipY, 0.158], [L.waistY, 0.142], [L.pecY - 0.08 * k, 0.14], [L.pecY, 0.15],
       [L.armpitY, 0.14], [cY - 0.03 * k, 0.128], [cY + 0.02 * k, 0.112], [cY + 0.045 * k, 0.094], [yc1, 0.084]],
     zc: [[yc0, -0.03], [L.kneeY, -0.02], [L.hipY, -0.012], [L.waistY, 0.0], [L.pecY, 0.012], [cY, -0.012], [yc1, -0.024]],
     n: [[yc0, 2.1], [L.hipY, 2.2], [L.pecY, 2.4], [yc1, 2.3]],
   }, { blade: 0.004, groove: 0 });
-  const cOpen = curve([[yc0, 0.78], [L.kneeY, 0.6], [L.hipY, 0.46], [L.waistY, 0.42], [L.pecY, 0.46], [cY, 0.62], [yc1, 0.95]]);
-  // gentle drape: vertical folds in the skirt
-  const drape = (y) => 0;
+  // Front edges hang plumb below the waist (constant half-gap edgeX while the skirt widens), so the panels read as a
+  // long open coat from the front instead of an A-line slit; above the waist the lapels open up to the collar.
+  const cOpenTop = curve([[L.waistY, 0.42], [L.pecY, 0.46], [cY, 0.62], [yc1, 0.95]]);
+  const edgeX = curve([[yc0, 0.1], [L.hipY, 0.088], [L.waistY, 0.086]]);
+  const cOpen = (y) => (y >= L.waistY ? cOpenTop(y) : Math.asin(clamp(edgeX(y) / Math.max(0.05, coat.A(y)), 0.05, 0.95)));
   const coatSurf = body.torsoSurface(coat, { y0: yc0, y1: yc1, rows: Math.round(44 * C.lod), cols: Math.round(48 * C.lod), open: cOpen, density: (y) => 1 + 1.5 * gauss(y, cY, 0.08) });
   // fold ripples on the skirt (displace along the ring normal, more towards the hem)
   {
@@ -59,8 +62,6 @@ export function buildBosozoku(C) {
       const r = Math.hypot(x, z - coat.Z(y)) || 1;
       pos[i * 3] += (x / r) * d; pos[i * 3 + 2] += ((z - coat.Z(y)) / r) * d;
     }
-    // normals refreshed after displacement
-    import('./kit.js').then(() => {});
   }
   recomputeNormals(coatSurf);
   const cW = body.skirtWeights({ front: 0.92, back: 0.4 });
@@ -119,50 +120,83 @@ export function buildBosozoku(C) {
     head: {
       scale: 1.1,
       cranium: [0, 0.095, -0.014, 0.076, 0.097, 0.1],
-      jaw: [0, -0.008, 0.034, 0.06, 0.054, 0.07],
-      gonion: [0.052, -0.012, -0.004, 0.024, 0.028, 0.03],
-      chin: [0, -0.05, 0.084, 0.026, 0.024, 0.024],
-      cheek: [0.047, 0.052, 0.062, 0.022, 0.016, 0.025],
-      hollow: [0.058, 0.012, 0.056, 0.022, 0.024, 0.03, 0.012],
-      nose: { top: [0, 0.08, 0.095], tip: [0, 0.035, 0.126], rTop: 0.009, rTip: 0.0135, wing: [0.0135, 0.031, 0.108], rWing: 0.0098, k: 0.006 },
+      jaw: [0, -0.006, 0.034, 0.064, 0.054, 0.07],
+      gonion: [0.056, -0.012, -0.004, 0.027, 0.03, 0.031],
+      chin: [0, -0.045, 0.085, 0.03, 0.025, 0.025],
+      cheek: [0.046, 0.052, 0.06, 0.02, 0.014, 0.022],
+      hollow: null,
+      nose: { top: [0, 0.08, 0.095], tip: [0, 0.038, 0.122], rTop: 0.0092, rTip: 0.0138, wing: [0.0142, 0.032, 0.106], rWing: 0.0102, k: 0.006 },
       eye: { c: [0.033, 0.062, 0.08], r: 0.0128, socket: [0.02, 0.0125, 0.013], tilt: 0.16 },
       browShape: { inner: [0.012, 0.074], mid: [0.034, 0.081], outer: [0.056, 0.084], thick: 0.0032, depth: 0.0026, taper: 0.6 },
       colors: { skin: SKIN, lip: 0xa8625a, brow: 0x16100c, lid: 0xd8ac88 },
       mouth: { w: 0.05 },
     },
     expr: {
-      neutral: { sneerL: 0.7, smileL: 0.2, smileR: -0.15, browInL: -0.6, browInR: -0.6, lidU: 0.36, liftU: 0.0015 },
-      smug: { sneerL: 1.0, smileL: 0.9, smileR: 0.0, browOutL: 0.6, lidU: 0.42 },
+      // permanent delinquent glare: heavy upper lids, shaved brows knitted down, one-sided sneer
+      neutral: { sneerL: 0.75, smileL: 0.25, smileR: -0.15, browInL: -0.9, browInR: -0.9, browOutL: 0.2, browOutR: 0.2, lidU: 0.62, lidL: 0.36, liftU: 0.0015 },
+      smug: { sneerL: 1.0, smileL: 0.95, smileR: 0.0, browInL: -0.6, browInR: -0.9, browOutL: 0.7, lidU: 0.6, lidL: 0.38 },
     },
   });
   const W = rigid('head');
 
   // ------------------------------------------------------------------ hair: slicked sides + giant regent pompadour
-  const capHL = [[0, 0.78], [0.4, 0.82], [0.8, 0.7], [1.1, 0.5], [1.3, 0.22], [1.45, -0.1], [1.58, -0.1], [1.7, 0.3], [2.05, 0.3], [2.4, -0.1], [2.8, -0.6], [Math.PI, -0.75]];
-  const capS = hairCap(info, { thick: (phi, lat) => 0.013 + 0.004 * smooth(0.4, 1.2, lat), feather: 0.05, hairline: capHL });
-  const hairCol = (p, u, v) => HAIR;
-  B.hair.add(refToRig(info, capS), { color: hairCol, weights: W, detail: 14 });
-  // pompadour: big swept roll from the crown, over the forehead, curling down at the front
-  const pomp = buildPompadour(info);
-  B.hair.add(refToRig(info, pomp), { color: (p, u, v) => (Math.abs(Math.sin(u * Math.PI * 7)) < 0.08 ? 0x2a2a34 : HAIR), weights: W, detail: 12 });
+  // One continuous shell: scalp offset smooth-unioned with the regent mass (two pitched ellipsoids in the head
+  // reference frame), shrink-wrapped from the head centre. The visor rises straight out of the front hairline,
+  // overhangs the forehead by ~0.5 head-lengths (caricature of refs/bosozoku: ~0.25) and slopes back to the crown.
+  const capHL = [[0, 0.8], [0.4, 0.83], [0.8, 0.7], [1.1, 0.5], [1.3, 0.22], [1.45, -0.1], [1.58, -0.1], [1.7, 0.3], [2.05, 0.3], [2.4, -0.1], [2.8, -0.6], [Math.PI, -0.75]];
+  const roll = sdEllipsoid(0, 0.19, 0.04, 0.072, 0.05, 0.095, 0.2);
+  const regent = blobCap(info, {
+    hairline: capHL, feather: 0.05, base: 0.012, k: 0.035,
+    blob: roll,
+    // comb grooves running front-to-back on top, flattening on the slicked sides
+    ridge: (d) => 0.0018 * Math.sin(d[0] * 58 + 6 * d[1]) * smooth(0.45, 0.85, d[1]),
+    rows: Math.round(40 * C.lod), cols: Math.round(60 * C.lod),
+  });
+  const HAIR_HI = 0x2c2a3a; // cool pomade sheen streaks (base stays warm near-black, refs: #31201a in daylight)
+  const hairStreak = (p) => {
+    const r = [(p[0] - info.HP.x) / info.s - info.C[0], (p[1] - info.HP.y) / info.s - info.C[1], (p[2] - info.HP.z) / info.s - info.C[2]];
+    const l = Math.hypot(r[0], r[1], r[2]) || 1;
+    const t = smooth(0.55, 0.95, Math.sin((r[0] / l) * 58 + 6 * (r[1] / l))) * smooth(0.45, 0.85, r[1] / l);
+    return mixHex(HAIR, HAIR_HI, t);
+  };
+  B.hair.add(refToRig(info, regent), { color: hairStreak, weights: W, detail: 14 });
+  // the regent "loaf": a fat combed roll rooted in the crown, cresting over the hairline and ending in a rounded
+  // visor ~0.1 m (ref units) in front of the forehead. Its root sinks into the cap above, so there is no seam gap.
+  const loafPath = splinePath([[0, 0.172, -0.05], [0, 0.21, 0.02], [0, 0.23, 0.09], [0, 0.226, 0.15], [0, 0.207, 0.195]]);
+  const loafW = curve([[0, 0.05], [0.3, 0.073], [0.62, 0.072], [0.86, 0.06], [1, 0.045]]);
+  const loafH = curve([[0, 0.03], [0.3, 0.046], [0.62, 0.05], [0.86, 0.046], [1, 0.04]]);
+  const loaf = sweep(Math.round(30 * C.lod), Math.round(32 * C.lod), loafPath, (u, v) => {
+    const a = u * TAU, cap = capR(v, 1, 0.04, 0.3);
+    const comb = 1 + 0.035 * Math.sin(a * 11) * smooth(-0.1, 0.5, Math.sin(a)) * smooth(0.05, 0.3, v);
+    return [loafW(v) * cap * comb, loafH(v) * cap * comb];
+  }, { up0: [0, 1, 0] });
+  const loafCol = (p, u, v) => {
+    const a = u * TAU;
+    const streak = smooth(0.55, 0.95, Math.sin(a * 11)) * smooth(-0.1, 0.6, Math.sin(a));
+    return mixHex(HAIR, HAIR_HI, streak * (0.4 + 0.6 * smooth(0.1, 0.7, v)));
+  };
+  B.hair.add(refToRig(info, loaf), { color: loafCol, weights: W, detail: 14 });
   // ducktail at the nape
   for (const sd of [1, -1]) {
     const R0 = surf(info, sd * 2.3, 0.3, -0.002), P1 = surf(info, sd * 2.75, 0.0, 0.012), P2 = surf(info, sd * 3.05, -0.35, 0.016);
     B.hair.add(refToRig(info, clump([R0, P1, P2, [P2[0] * 0.3, P2[1] - 0.02, P2[2] - 0.004]], { w: 0.03, t: 0.01, up: dir(sd * 2.7, 0) })), { color: HAIR, weights: W, detail: 14 });
   }
-  // hachimaki: white band with red kanji, knot + tails at the back
-  const hb = band(info, {
-    latLo: (phi) => lerp(0.6, 0.36, smooth(0.2, 2.6, Math.abs(phi))), latHi: (phi) => lerp(0.76, 0.5, smooth(0.2, 2.6, Math.abs(phi))),
-    offset: 0.018, rows: 4, cols: 64,
+  // hachimaki: white band (red edge stripes) tied low over the hairline, red 夜露死苦 across the forehead,
+  // knot + tails at the back. The front 1.5 rad of the band maps to the 'badge' tile (kanji), the rest to 'misc'.
+  const HB_FRONT = 0.75;
+  const hbLo = (phi) => lerp(0.54, 0.34, smooth(0.25, 2.6, Math.abs(phi))), hbHi = (phi) => lerp(0.84, 0.62, smooth(0.25, 2.6, Math.abs(phi)));
+  const hb = band(info, { latLo: hbLo, latHi: hbHi, offset: 0.02, rows: 6, cols: 72 });
+  B.cloth.add(refToRig(info, hb), {
+    color: 0xf2f0ea, weights: W, detail: 8,
+    uv: (u, v) => { const phi = lerp(-Math.PI, Math.PI, u); return Math.abs(phi) < HB_FRONT ? A.uv('badge', (phi + HB_FRONT) / (2 * HB_FRONT), v, 0.01) : A.uv('misc', 0.5, v, 0.01); },
   });
-  B.cloth.add(refToRig(info, hb), { uv: (u, v) => A.uv('badge', u, v, 0.01), weights: W, detail: 8 });
-  const knot = surf(info, Math.PI, 0.43, 0.026);
-  const knotS = grid(6, 10, (u, v) => { const a = u * TAU, l = (v - 0.5) * Math.PI; return [knot[0] + Math.cos(l) * Math.sin(a) * 0.016, knot[1] + Math.sin(l) * 0.013, knot[2] + Math.cos(l) * Math.cos(a) * 0.012 - 0.004]; }, { wrapU: true });
+  const knot = surf(info, Math.PI, 0.48, 0.03);
+  const knotS = grid(6, 10, (u, v) => { const a = u * TAU, l = (v - 0.5) * Math.PI; return [knot[0] + Math.cos(l) * Math.sin(a) * 0.018, knot[1] + Math.sin(l) * 0.015, knot[2] + Math.cos(l) * Math.cos(a) * 0.013 - 0.004]; }, { wrapU: true });
   B.cloth.add(refToRig(info, knotS), { color: 0xf2f0ea, weights: W });
   for (const sd of [1, -1]) {
     const tail = sweep(10, 6, splinePath([knot, [knot[0] + sd * 0.025, knot[1] - 0.04, knot[2] - 0.03], [knot[0] + sd * 0.05, knot[1] - 0.1, knot[2] - 0.045], [knot[0] + sd * 0.07, knot[1] - 0.17, knot[2] - 0.04]]),
-      (u, v) => [0.016 * (1 - 0.2 * v) * capR(v, 1, 0.02, 0.03), 0.0025], { up0: [0, 0, -1] });
-    B.cloth.add(refToRig(info, tail), { color: (p, u, v) => (v > 0.8 ? RED : 0xf2f0ea), weights: W });
+      (u, v) => [0.019 * (1 - 0.2 * v) * capR(v, 1, 0.02, 0.03), 0.0025], { up0: [0, 0, -1] });
+    B.cloth.add(refToRig(info, tail), { color: (p, u, v) => (v > 0.82 ? RED : 0xf2f0ea), weights: W });
   }
   // surgical mask pulled down under the chin + ear loops
   const mask = grid(6, 16, (u, v) => {
@@ -172,7 +206,7 @@ export function buildBosozoku(C) {
     return [x, y, z];
   }, { orient: [0, -0.3, 1] });
   const ms = shell(mask, 0.002, { rimV0: true, rimV1: true, rimU: true });
-  B.cloth.add(refToRig(info, ms.outer), { color: (p, u, v) => (Math.abs(Math.sin(v * Math.PI * 3)) < 0.15 ? 0xd6d9dd : 0xf6f8fa), weights: W, detail: 8 });
+  B.cloth.add(refToRig(info, ms.outer), { color: (p, u, v) => (Math.abs(Math.sin(v * Math.PI * 3)) < 0.15 ? 0x8fb2cf : 0xa9cbe6), weights: W, detail: 8 });
   B.cloth.add(refToRig(info, ms.inner), { color: 0xe4e8ec, weights: W });
   for (const sd of [1, -1]) {
     const loop = sweep(8, 5, splinePath([[sd * 0.06, -0.058, 0.04], [sd * 0.075, -0.02, 0.012], [sd * 0.083, 0.03, -0.01], [sd * 0.08, 0.06, -0.02]]), () => 0.0016, { up0: [sd, 0, 0] });
@@ -183,11 +217,11 @@ export function buildBosozoku(C) {
   paintEye(A, { iris: 0x3b2618, irisFrac: 0.5 });
   paintFaceBase(A, {
     extra: (g, w, h, uvAt) => {
-      // slight sunken-cheek shading + scar over the left brow
+      // faint cheekbone shadow + scar over the left brow
       for (const s of [-1, 1]) {
-        const [x, y] = uvAt(s * 0.055, 0.015);
-        const gr = g.createRadialGradient(x, y, 0, x, y, w * 0.08);
-        gr.addColorStop(0, 'rgba(90,50,50,0.18)'); gr.addColorStop(1, 'rgba(90,50,50,0)');
+        const [x, y] = uvAt(s * 0.058, 0.012);
+        const gr = g.createRadialGradient(x, y, 0, x, y, w * 0.07);
+        gr.addColorStop(0, 'rgba(110,60,55,0.09)'); gr.addColorStop(1, 'rgba(110,60,55,0)');
         g.fillStyle = gr; g.fillRect(0, 0, w, h);
       }
       const [sx, sy] = uvAt(0.03, 0.09);
@@ -200,7 +234,7 @@ export function buildBosozoku(C) {
   paintSarashi(A, { BONTAN, SARASHI, y0, yS1, L, k });
   paintHachimaki(A, { RED });
 
-  return { info, defaultExpr: 'neutral' };
+  return { info, defaultExpr: 'neutral', materialOpts: { hairGloss: 1 } };
 }
 
 function recomputeNormals(s) {
@@ -221,19 +255,9 @@ function recomputeNormals(s) {
   }
 }
 
-/* ------------------------------------------------------------------ regent pompadour */
-function buildPompadour(info) {
-  // centre line in the head reference frame: crown -> top -> forward overhang -> curled front
-  const path = splinePath([[0, 0.15, -0.085], [0, 0.205, -0.03], [0, 0.236, 0.05], [0, 0.236, 0.122], [0, 0.214, 0.17], [0, 0.18, 0.176]]);
-  const halfW = curve([[0, 0.055], [0.2, 0.074], [0.55, 0.078], [0.8, 0.066], [1, 0.03]]);
-  const halfH = curve([[0, 0.03], [0.25, 0.048], [0.6, 0.054], [0.85, 0.046], [1, 0.02]]);
-  return sweep(26, 28, path, (u, v) => {
-    const th = u * TAU;
-    const ridge = 1 + 0.045 * Math.sin(th * 7) * smooth(0.1, 0.4, v) * (Math.sin(th) > -0.3 ? 1 : 0.3); // comb ridges on top
-    const cap = capR(v, 1, 0.06, 0.16);
-    return [halfW(v) * ridge * cap, halfH(v) * ridge * cap];
-  }, { up0: [0, 1, 0] });
-}
+const _mc = new THREE.Color(), _mc2 = new THREE.Color();
+/** Linear-space blend of two hex colours -> [r,g,b] (MeshBuilder accepts linear triples). */
+function mixHex(a, b, t) { _mc.setHex(a); _mc2.setHex(b); _mc.lerp(_mc2, t); return [_mc.r, _mc.g, _mc.b]; }
 
 /* ------------------------------------------------------------------ painters */
 function goldKanji(g, text, cx, top, size, GOLD, columns = 1) {
@@ -256,8 +280,11 @@ function paintCoat(A, { COAT, GOLD, PURPLE, yc0, yc1, L, k, cOpen }) {
       gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(60,40,80,0.08)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(x, Y(L.hipY), w / 26, h - Y(L.hipY));
     }
-    // gold piping along the front edges and hem
-    g.fillStyle = hex(GOLD); g.fillRect(0, 0, 6, h); g.fillRect(w - 6, 0, 6, h); g.fillRect(0, h - 7, w, 7);
+    // turned-back front facings show the purple lining (refs: colour block #2), gold piping inside + along the hem
+    const fw = Math.round(w * 0.032), pw = Math.max(3, Math.round(w * 0.005));
+    g.fillStyle = hex(PURPLE); g.fillRect(0, 0, fw, h); g.fillRect(w - fw, 0, fw, h);
+    speckle(g, fw, h, 94, 800, 0.08, true, 1.2);
+    g.fillStyle = hex(GOLD); g.fillRect(fw, 0, pw, h); g.fillRect(w - fw - pw, 0, pw, h); g.fillRect(0, h - 7, w, 7);
     // back: 天上天下 / 唯我独尊 in two columns (right column first)
     const circ = Math.PI * 2 * 0.24;
     const sx = w / circ, sy = h / (yc1 - yc0);
@@ -312,13 +339,21 @@ function paintSarashi(A, { BONTAN, SARASHI, y0, yS1, L, k }) {
 }
 
 function paintHachimaki(A, { RED }) {
+  // edge stripes are painted identically on both tiles so the band reads continuous
+  const stripes = (g, w, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    speckle(g, w, h, 97, 300, 0.05, false);
+    g.fillStyle = hex(RED); g.fillRect(0, 0, w, h * 0.12); g.fillRect(0, h * 0.88, w, h * 0.12);
+  };
+  A.paint('misc', stripes);
   A.paint('badge', (g, w, h) => {
-    g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, w, h);
-    speckle(g, w, h, 97, 600, 0.06);
-    // text across the front (u ~ 0.5), horizontal band: draw characters left-to-right, squashed to the band
-    g.save(); g.translate(w * 0.5, h * 0.52); g.scale(0.3, 1);
-    g.font = `${h * 0.78}px ${CJK_SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = hex(RED); g.fillText('夜露死苦', 0, 0);
+    stripes(g, w, h);
+    // the tile spans ~0.17 m x 0.035 m of band: squash x by the aspect so the glyphs come out square
+    const size = h * 0.62, aspect = 0.2;
+    g.save(); g.translate(w * 0.5, h * 0.53); g.scale(aspect, 1);
+    g.font = `900 ${size}px ${CJK_SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = hex(RED);
+    [...'夜露死苦'].forEach((ch, i) => g.fillText(ch, (i - 1.5) * size * 1.06, 0));
     g.restore();
   });
 }

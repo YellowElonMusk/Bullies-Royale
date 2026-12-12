@@ -201,7 +201,7 @@ function tileNoise(S, cells, rng) {
   return out;
 }
 function makeDetail(kind) {
-  const S = 256, rng = makeRng({ cloth: 11, skin: 12, leather: 13, hair: 14, knit: 15 }[kind]);
+  const S = 256, rng = makeRng({ cloth: 11, skin: 12, leather: 13, hair: 14, knit: 15, curl: 16 }[kind]);
   const hf = new Float32Array(S * S);
   const add = (n, w) => { for (let i = 0; i < hf.length; i++) hf[i] += n[i] * w; };
   let strength = 2;
@@ -224,6 +224,22 @@ function makeDetail(kind) {
     }
     add(tileNoise(S, 16, rng), 0.3);
     strength = 1.4;
+  } else if (kind === 'curl') {
+    // punch-perm: a jittered lattice of tight round curls (hemispherical bumps), tileable
+    const n = 16, cell = S / n;
+    const jit = Array.from({ length: n * n }, () => [rng() * 0.5 - 0.25, rng() * 0.5 - 0.25, 0.75 + rng() * 0.4]);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      let best = 0;
+      const ci = Math.floor(x / cell), cj = Math.floor(y / cell);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const i = (ci + di + n) % n, j = (cj + dj + n) % n, jt = jit[j * n + i];
+        const cx = (ci + di + 0.5 + jt[0]) * cell, cy = (cj + dj + 0.5 + jt[1]) * cell;
+        const d = Math.hypot(x - cx, y - cy) / (cell * 0.62 * jt[2]);
+        if (d < 1) best = Math.max(best, Math.sqrt(1 - d * d));
+      }
+      hf[y * S + x] = best;
+    }
+    strength = 5;
   } else if (kind === 'knit') {
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) hf[y * S + x] = Math.abs(Math.sin((x / S) * Math.PI * 16)) * 1.0;
     add(tileNoise(S, 64, rng), 0.15);

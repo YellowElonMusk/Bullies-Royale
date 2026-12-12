@@ -72,7 +72,10 @@ function buildGeometry(rng) {
         if (da < 1) {
           const cone = Math.pow(Math.min(1, (1 - da) / 0.86), 1.7);
           const crater = smoothstep(0.1, 0.0, da) * 0.07;
-          hgt = Math.max(hgt, base * 0.5 + v.height * (cone - crater));
+          // broken flanks: lava-flow shoulders and gullies so the cone is not a perfect triangle
+          const rough = 0.9 + 0.2 * noise(az * 38 + ri * 5, 4.2) + 0.08 * noise(az * 140, 9.7);
+          const shoulder = 0.12 * smoothstep(0.35, 0.6, da) * smoothstep(0.95, 0.6, da) * (wrapAngle(az - v.az) > 0 ? 1 : 0.4);
+          hgt = Math.max(hgt, base * 0.5 + v.height * ((cone - crater) * rough + shoulder * (1 - cone)));
           vk = Math.max(vk, Math.pow(1 - da, 2));
         }
       }
@@ -153,25 +156,24 @@ void main() {
   // rock: dark basalt with faint strata, lit by the low sun on the far side of the ring
   float strata = brNoise( vec2( s * 0.0025, y * 0.02 ) );
   float sunFace = max( dot( n, BR_SUN_DIR ), 0.0 );
-  vec3 col = ROCK * ( 0.6 + 0.8 * strata ) + RIM * 0.05 * sunFace;
+  // faint warm key on the slopes facing the eclipse (kept low: the range should read as hazed silhouettes)
+  vec3 col = ROCK * ( 0.6 + 0.8 * strata ) + vec3( 0.05, 0.018, 0.01 ) * sunFace;
   // thin hot rim along the ridge line, only where silhouetted against the eclipse glow
   vec3 dirFromCam = normalize( vWorld - cameraPosition );
   float back = pow( max( dot( dirFromCam, BR_SUN_DIR ), 0.0 ), 10.0 );
-  float ridge = smoothstep( 0.965, 1.0, v ) * smoothstep( 0.3, 0.7, brNoise( vec2( s * 0.004, 1.0 ) ) );
-  col += RIM * ridge * ( 0.01 + 1.0 * back );
-  // lava streams: near-vertical wandering channels running down from the crater, broken and branching
-  float wander = brNoise( vec2( y * 0.0025, s * 0.0007 ) ) - 0.5;
-  float u = s / 140.0 + wander * 1.6;
-  float cell = floor( u );
-  float on = step( 0.55, brHash12( vec2( cell, 3.0 ) ) );
-  float stopAt = 0.15 + 0.6 * brHash12( vec2( cell, 7.0 ) );          // each stream ends at its own height
-  float riv = smoothstep( 0.11, 0.0, abs( fract( u ) - 0.5 ) ) * on * smoothstep( stopAt, stopAt + 0.12, v );
-  float breakup = smoothstep( 0.25, 0.6, brNoise( vec2( s * 0.002, y * 0.006 - uTime * 0.03 ) ) );
-  float mask = smoothstep( 0.985, 0.85, v ) * vVolc * vVolc * breakup;
+  float ridge = smoothstep( 0.965, 1.0, v ) * smoothstep( 0.45, 0.8, brNoise( vec2( s * 0.004, 1.0 ) ) ) * ( 0.4 + 0.6 * brNoise( vec2( s * 0.03, 2.0 ) ) );
+  col += RIM * ridge * ( 0.01 + 0.55 * back );
+  // lava veins: ridged noise stretched along the fall line -> meandering, branching, broken channels
+  // running down from the crater (refs/lava/03: thin bright streaks of uneven width, not even stripes)
+  float rid = 1.0 - abs( 2.0 * brNoise( vec2( s * 0.006, y * 0.0024 - uTime * 0.004 ) ) - 1.0 );
+  float rid2 = 1.0 - abs( 2.0 * brNoise( vec2( s * 0.014 + 3.1, y * 0.005 ) ) - 1.0 );
+  float veins = smoothstep( 0.9, 0.98, rid ) + 0.45 * smoothstep( 0.93, 0.985, rid2 ) * smoothstep( 0.6, 0.9, v );
+  float breakup = smoothstep( 0.3, 0.65, brNoise( vec2( s * 0.0025, y * 0.006 - uTime * 0.03 ) ) );
+  float mask = smoothstep( 0.985, 0.88, v ) * smoothstep( 0.3, 0.55, v ) * vVolc * vVolc * vVolc * mix( breakup, 1.0, smoothstep( 0.8, 0.95, v ) );
   float pulse = 0.75 + 0.25 * sin( uTime * 0.9 + s * 0.002 );
-  col += mix( LAVA, LAVA_HOT, smoothstep( 0.6, 1.0, v ) ) * riv * mask * pulse * 0.8;
+  col += mix( LAVA, LAVA_HOT, smoothstep( 0.65, 1.0, v ) ) * min( veins, 1.0 ) * mask * pulse * 0.7;
   // lava lake glow along the foot of the range
-  col += LAVA * 0.12 * smoothstep( 0.2, 0.0, v ) * ( 0.3 + 0.7 * brNoise( vec2( s * 0.003, uTime * 0.05 ) ) );
+  col += LAVA * 0.05 * smoothstep( 0.2, 0.0, v ) * smoothstep( 0.45, 0.75, brNoise( vec2( s * 0.003, uTime * 0.05 ) ) );
   // crater: glowing notch at the summit + heat glow spilling down the upper flanks
   float vv = vVolc * vVolc * vVolc;
   col += LAVA_HOT * vv * smoothstep( 0.965, 1.0, v ) * ( 0.7 + 0.3 * sin( uTime * 3.1 + s * 0.01 ) );
