@@ -1,0 +1,14 @@
+{
+  "hero": ["professional wrestling ring spotlights arena", "wrestling match ring lights night", "wrestling ring ropes turnbuckle"],
+  "wide": ["Empire State Building observation deck night view", "Shanghai skyline night from above", "rooftop city skyline night"],
+  "ground": ["wrestling ring turnbuckle corner", "boxing ring ropes corner lights"],
+  "away": ["city skyline night orange smog", "wildfire glow over city night", "city skyline red sky smoke night"],
+  "avenue": ["Times Square night neon", "Shinjuku street night neon signs", "Hong Kong neon signs street night"],
+  "tower": ["Empire State Building night illuminated", "art deco skyscraper crown night", "Chrysler Building night"],
+  "sky": ["volcano eruption night sky glow", "lava fountain night ash cloud", "solar eclipse corona"],
+  "lava": ["lava flow night glowing", "lava river night"],
+  "motion": ["professional wrestling body slam", "wrestling suplex", "professional wrestling clothesline"],
+  "bosozoku": ["bosozoku", "tokkofuku", "pompadour regent hairstyle Japan"],
+  "jock": ["American football quarterback", "letterman jacket"],
+  "yakuza": ["aloha shirt", "irezumi tattoo"]
+}

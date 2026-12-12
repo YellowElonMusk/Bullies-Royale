@@ -63,6 +63,8 @@ const ctx = {
   fighters: [],
   fight: null,
   time: 0,
+  timeScale: 1, // world-taste slow-motion strip sets this (0.25); every module receives dt already scaled
+  hud: params.hud !== '0' && !params.noui, // ?hud=0 (world-taste recordings/checks) or ?noui=1 hides all UI
   dpr: Math.min(devicePixelRatio || 1, quality.maxDpr),
   focus() { return ctx.fight?.getFocus?.() ?? { center: ringCenter, radius: 4, intensity: 0.5 }; },
   emit(type, detail) { events.dispatchEvent(new CustomEvent(type, { detail })); },
@@ -117,7 +119,7 @@ async function boot() {
   if (want('fx')) { const f = await load('fx', () => import('./world/fx.js'), (m) => m.createFx(ctx)); if (f) updaters.push(f); }
   director = await load('camera', () => import('./camera/director.js'), (m) => m.createCameraDirector(ctx));
   if (!params.nopost) post = await load('post', () => import('./engine/post.js'), (m) => m.createPost(ctx));
-  if (!params.noui) menu = await load('menu', () => import('./ui/menu.js'), (m) => m.createMenu(ctx));
+  if (ctx.hud) menu = await load('menu', () => import('./ui/menu.js'), (m) => m.createMenu(ctx));
   setLoad(0.85, 'Compiling shaders');
   resize();
   await compileScene();
@@ -148,11 +150,16 @@ function step(dt) {
   for (const f of ctx.fighters) f.update?.(dt, t);
   ctx.fight?.update?.(dt, t);
   director?.update?.(dt, t);
-  if (debugCam) { camera.position.copy(debugCam.pos); camera.lookAt(debugCam.look); }
+  if (debugCam) {
+    camera.position.copy(debugCam.pos); camera.lookAt(debugCam.look);
+    if (debugCam.fov && camera.fov !== debugCam.fov) { camera.fov = debugCam.fov; camera.updateProjectionMatrix(); }
+    if (camera.filmOffset || camera.view?.enabled) { camera.filmOffset = 0; camera.clearViewOffset(); camera.updateProjectionMatrix(); }
+  }
   menu?.update?.(dt, t);
 }
 // ?campos=x,y,z&look=x,y,z pins the camera (debug/screenshots), overriding the director.
-const debugCam = params.campos ? {
+// The world-taste hook pins it the same way (setView), so the director never fights a check shot.
+let debugCam = params.campos ? {
   pos: new THREE.Vector3().fromArray(params.campos.split(',').map(Number)),
   look: new THREE.Vector3().fromArray((params.look || `0,${config.MAT_Y + 1},0`).split(',').map(Number)),
 } : null;
@@ -212,7 +219,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dtMs = Math.min(100, now - last); last = now;
   const dt = frozen ? 0 : dtMs / 1000;
-  if (!frozen) step(Math.min(dt, 1 / 20));
+  if (!frozen) step(Math.min(dt, 1 / 20) * ctx.timeScale);
   renderer.info.reset();
   if (post) post.render(dt, ctx.time); else renderer.render(scene, camera);
   adapt(dtMs);
@@ -222,7 +229,29 @@ function frame(now) {
     ctx.emit('ready', {});
   }
 }
-function start() { last = performance.now(); requestAnimationFrame(frame); }
+function start() { last = performance.now(); requestAnimationFrame(frame); installChecks(); }
+
+// world-taste fixed cameras (see docs/ART_BIBLE.md §9). Names avoid the director's own ?cam= modes (drone|approach|ring).
+async function installChecks() {
+  const { installWorldTaste } = await import('./world-taste-hook.js');
+  const Y = config.MAT_Y, R = config.ROOF_Y;
+  installWorldTaste({
+    cameras: {
+      hero: { position: [-7.2, Y + 1.5, -8.6], target: [0.6, Y + 1.25, 0.4], fov: 42 }, // low 3/4 ringside, skyline + eclipse behind
+      wide: { position: [-34, R + 15, -44], target: [0, R + 2, 2] }, // rooftop establishing: ring, truss, crown, city below
+      ground: { position: [-6.7, Y + 1.55, -4.6], target: [0, Y + 1.1, 0.5] }, // eye level, corner post + ropes within 2 m
+      away: { position: [0, R + 4.5, 9.5], target: [0, R - 60, -420] }, // back to the hell-sun: ring below, avenue beyond
+      avenue: { position: [0, 72, -1050], target: [0, 120, -620] }, // the drone canyon: neon, lava canal, haze layers
+      motion: { position: [4.6, Y + 1.35, -6.2], target: [0, Y + 1.0, 0], fov: 40 }, // fighters for the 0.25x strip
+    },
+    setView: (c) => {
+      debugCam = { pos: new THREE.Vector3().fromArray(c.position), look: new THREE.Vector3().fromArray(c.target), fov: c.fov || config.CAMERA.fov };
+      step(0); // apply immediately
+    },
+    setTimeScale: (s) => { ctx.timeScale = s; },
+    ready: new Promise((r) => (window.__BR.ready ? r() : events.addEventListener('ready', () => r(), { once: true }))),
+  });
+}
 document.addEventListener('visibilitychange', () => {
   running = !document.hidden;
   if (running) start();

@@ -77,10 +77,11 @@ export const PALETTE = {
   teamJPN2: 0xd0102a,
 };
 
-// Quality tiers. main.js picks one (URL ?q=low|med|high overrides) and adapts DPR at runtime.
+// Quality tiers. DPR is never below 1 and never above 2 (world-taste rule: full resolution, cut cost elsewhere).
+// main.js picks one (URL ?q=low|med|high overrides) and adapts DPR at runtime.
 export const QUALITY = {
-  low: { name: 'low', maxDpr: 1.0, minDpr: 0.6, shadows: false, shadowMapSize: 512, bloom: true, bloomRes: 0.33, msaa: 0, cityDensity: 0.45, particles: 0.35, reflections: false, maxDrawCalls: 180 },
-  med: { name: 'med', maxDpr: 1.5, minDpr: 0.75, shadows: true, shadowMapSize: 1024, bloom: true, bloomRes: 0.5, msaa: 0, cityDensity: 0.75, particles: 0.7, reflections: false, maxDrawCalls: 260 },
+  low: { name: 'low', maxDpr: 1.0, minDpr: 1.0, shadows: false, shadowMapSize: 512, bloom: true, bloomRes: 0.33, msaa: 0, cityDensity: 0.45, particles: 0.35, reflections: false, maxDrawCalls: 180 },
+  med: { name: 'med', maxDpr: 1.5, minDpr: 1.0, shadows: true, shadowMapSize: 1024, bloom: true, bloomRes: 0.5, msaa: 0, cityDensity: 0.75, particles: 0.7, reflections: false, maxDrawCalls: 260 },
   high: { name: 'high', maxDpr: 2.0, minDpr: 1.0, shadows: true, shadowMapSize: 2048, bloom: true, bloomRes: 0.5, msaa: 4, cityDensity: 1.0, particles: 1.0, reflections: true, maxDrawCalls: 360 },
 };
 

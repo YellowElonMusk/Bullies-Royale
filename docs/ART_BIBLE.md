@@ -121,3 +121,51 @@ under "requests". Small helpers you need go in your own folder.
   shop words (拉麺, 居酒屋, 地獄, 夜市, 酒, 电子, HELL MART, NOODLES, CYBER-DOC, OPEN 24/7 — no real brands).
 - The skyscraper is Empire-State-*like* (art-deco massing language), not a replica; the city is NYC/Shanghai-*like*.
 - Roster details: `src/data/roster.js`.
+
+## 9. world-taste process (adopted — overrides earlier wording where they conflict)
+The project follows the world-taste skill (MIT, https://github.com/StarKnightt/world-taste): declare → one art
+direction with numbers → real references per camera → build → real-browser check → separate critic, capped rounds.
+
+```
+WORLD:      A hell-cyberpunk megacity (NYC/Shanghai massing) seen from the roof of an art-deco supertall, where a
+            giant wrestling ring hosts a 2v2 bully brawl.
+TIME:       Night under a burning eclipse; churning smoke ceiling lit from below by hellfire; dry air full of embers.
+HERO SHOT:  Low three-quarter ringside view: Team USA vs Team Japan mid-brawl under truss spotlights, ropes and a
+            turnbuckle in the foreground, skyline + eclipse corona behind them (menu on the left third).
+DIRECTION:  "Infernal neon night" (custom; derived from #5 Neon night street + #17 volcanic, numbers below)
+CAMERA:     Low drone through the avenue canyon (opening) → eye-level ringside (the rest).
+DIALS:      REALISM 6 · DENSITY 8 · LIFE 8
+```
+
+**Direction "Infernal neon night"** (starting numbers; only a check moves them)
+- Sun: the hell-eclipse, elevation ≈ 9°, toward +Z (behind the tower from the drone start). Colour `#ff6a2a`,
+  intensity ≈ 1.2 — it is a backlight/rim, not a flood.
+- Fill: `HemisphereLight(sky #3a0d12, ground #ff4a1a, 0.35)` — lava bounce from below. Never a bright AmbientLight.
+- Fog: `#3a0a0c`, FogExp2 ≈ 0.00035 for this 5 km world; far towers fade toward the sky colour behind them,
+  and haze toward the eclipse is hotter/brighter than haze away from it (one constant fog colour looks fake).
+- Exposure: 1.05 with ACES Filmic.
+- Palette: blood-red/oxide sky, ember orange, **neon magenta + cyan as the cool counterweight**, warm near-black
+  (never pure black). Saturation lives in a few places (neon, lava, corona) — not everywhere.
+- Signature: neon and lava reflected on wet rooftop and street; silhouettes rimmed by the eclipse corona.
+- Kills it: everything the same red; pure-black voids; bloom on everything; a frame that reads as a dark rectangle.
+  Check targets: mean brightness of hero/wide frames ≥ 0.18, saturation ≤ 0.6 on average, near-black pixels < 8%.
+
+**Non-negotiables (from world-taste; these override §3/§4 where they differ)**
+- Post: only tone mapping, bloom on real light sources (neon, fire, lava, corona, spotlights; threshold so skin and
+  cloth never glow), fog, colour grade kept gentle, then FXAA/SMAA last. **No film grain, no chromatic aberration,
+  no vignette crush, no painterly filters, no motion blur.**
+- DPR never below 1, capped at 2; never render the main pass to a smaller target — cut cost elsewhere.
+- One sun: every rim, highlight and haze glow agrees with the eclipse direction.
+- Near, middle, far in every hero frame; scale contrast (1.8 m fighters vs 300 m tower vs 700 m supertalls).
+- Motion: the 0.25× test — no foot sliding, no popping, limbs never through bodies; idle never frozen; cloth/hair lag.
+- `?hud=0` hides all UI; the camera never shakes.
+
+**The check** (run after every change to a system; two fix rounds per system, then change approach):
+```
+python3 -m http.server 8765 --bind 127.0.0.1 &      # from bullies-royale/
+node /home/user/starknightt/world-taste/skills/world-taste/scripts/world-check.mjs \
+  --url http://127.0.0.1:8765/index.html --refs refs --out <scratch>/wc --size 852x393 --wait 60000
+```
+Read the printed report.md, then open contact-sheet.png and compare every shot with its references in
+`refs/<camera>/` (observations in `refs/OBSERVATIONS.md`). Fixed cameras: hero, wide, ground, away, avenue,
+motion (defined in src/main.js `installChecks`). The slop list in the skill's SKILL.md §5 applies to every shot.
