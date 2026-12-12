@@ -164,7 +164,8 @@ float brSpecOcc = 1.0, brDiffOcc = 0.45;
   }
   // ---- avenue: lamp pools / kiosks / bridge lights (avenue light map) + canal spill
   if ( onAve ) {
-    vec3 eAve = gAve( p ) * ( 0.55 + 0.45 * wet );
+    // light pools: diffuse bounce off the paving + a glossy sheen where it is wet
+    vec3 eAve = gAve( p ) * ( alb * 7.0 + 0.35 * wet );
     if ( abs( uIbl.z - 5.0 ) < 0.5 ) eAve *= 0.0;
     emit += eAve;
     float dc = max( ax - 8.0, 0.0 );

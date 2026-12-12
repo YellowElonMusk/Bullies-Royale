@@ -849,7 +849,8 @@ function pickScreen(rng) {
 function makeLanes(out, rng, density) {
   const L = (l) => { l.n = Math.max(2, Math.round(l.n * density)); out.lanes.push(l); };
   // along the avenue, low (below the corridor's floor) on both sides — the "traffic river" under the drone
-  for (const x of [-30, -24, 24, 30]) L({ type: 0, ax: x, az: AVE.zFrom, bx: x, bz: -140, y: x < 0 ? 13 : 15, n: 70, speed: x * (x < 0 ? -1 : 1) > 26 ? 24 : 30, dir: x < 0 ? 1 : -1 });
+  // (the corridor dips to y=45 at its start: |x| 26 / 31 at y 6.5 / 9.5 keeps every sample > radius + 8 m)
+  for (const x of [-31, -26, 26, 31]) L({ type: 0, ax: x, az: AVE.zFrom, bx: x, bz: -140, y: Math.abs(x) > 28 ? 9.5 : 6.5, n: 70, speed: Math.abs(x) > 28 ? 22 : 30, dir: x < 0 ? 1 : -1 });
   // high skyways above the avenue walls (z-parallel, offset streets)
   for (const x of [-272, -152, 152, 272, 392, -392]) {
     for (const y of [95, 170, 240]) {

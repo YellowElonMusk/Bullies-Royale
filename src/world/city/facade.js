@@ -224,7 +224,14 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
     // interior read: ceiling brighter than the sill, some drawn blinds
     float interior = mix( 0.72 + 0.45 * ( f.y + 0.5 ), 0.95, lodY );
     if ( style == 3 && lodY < 0.5 ) interior *= mix( 1.0, 0.35, step( 0.8, ht ) * step( abs( f.x ), 0.12 ) );
-    float gain = store ? 1.6 : ( style == 1 || style == 4 ) ? 0.6 : 1.0;
+    if ( store ) {
+      // shop interior: bright ceiling strip, dark shelving / counter silhouettes, some half-down shutters
+      float sh = 1.0 - 0.75 * step( f.y, -0.05 ) * step( 0.45, fract( f.x * 5.0 + ht * 3.0 ) );
+      float ceil = 0.45 + 0.9 * smoothstep( 0.1, 0.28, f.y );
+      float shutter = step( 0.72, ht ) * step( 0.31 - 0.5 * fract( ht * 7.0 ), f.y );
+      interior = mix( ceil * sh * ( 1.0 - shutter * 0.92 ), 0.7, lodY );
+    }
+    float gain = store ? 0.85 : ( style == 1 || style == 4 ) ? 0.6 : 1.0;
     emit += tint * inten * interior * lit * wm * uWinGain * gain;
 
     // wall: grime streaks, darker spandrels, piers (deco), balcony slabs with LED strips (resi)
@@ -257,7 +264,7 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
   if ( facing > 0.6 && abs( vWPos.x ) < 190.0 && vWPos.z > uGlowRect.x && vWPos.z < uGlowRect.y && kind != 2 && kind != 3 ) {
     float near = 1.0 - smoothstep( 60.0, 190.0, abs( vWPos.x ) );
     // opposite wall (broad, ~88 m away) + the wall's own signs / screens / shopfronts (local pools)
-    vec3 fill = brGlowSample( - side, vWPos.z, vWPos.y, 4.0 ) * 0.4 + brGlowSample( side, vWPos.z, vWPos.y, 2.5 ) * 0.7;
+    vec3 fill = brGlowSample( - side, vWPos.z, vWPos.y, 4.0 ) * 0.12 + brGlowSample( side, vWPos.z, vWPos.y, 2.5 ) * 0.3;
     emit += albedo * fill * near * ( abs( uIbl.z - 5.0 ) < 0.5 ? 0.0 : 1.0 );
     // mirror reflection of the opposite wall in the glass
     vec3 V = normalize( vWPos - cameraPosition );
@@ -275,8 +282,8 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
   // ---- underglow from lava rivers / street lights (top-down light map, blurred), fades with height
   if ( kind == 0 || kind == 1 ) {
     vec3 gl = brGroundLight( vWPos.xz + N.xz * 10.0, 1.5 );
-    float hfall = exp( - max( vWPos.y, 0.0 ) / 38.0 );
-    emit += albedo * gl * hfall * 1.5 * max( 0.25, 1.0 - N.y ) * ( abs( uIbl.z - 6.0 ) < 0.5 ? 0.0 : 1.0 );
+    float hfall = exp( - max( vWPos.y, 0.0 ) / 22.0 );
+    emit += albedo * gl * hfall * 0.6 * max( 0.25, 1.0 - N.y ) * ( abs( uIbl.z - 5.0 ) < 0.5 ? 0.0 : 1.0 );
   }
 
   // IBL occlusion: reflections below the local skyline hit neighbouring towers (dark), sky visibility

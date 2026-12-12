@@ -182,7 +182,8 @@ export function createCameraDirector(ctx) {
       // portrait (rotate prompt is up): centred and wider so the ring still fits across
       fov = Math.min(78, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * 1.6 / aspect) * 180 / Math.PI);
     }
-    if (fov !== lastFov || sx !== lastSX || sy !== lastSY || aspect !== lastAspect || (camera.view && camera.view.enabled) !== (sx !== 0 || sy !== 0)) {
+    // (re-applied when anything changed, or when someone else touched the lens — e.g. a debug camera override)
+    if (fov !== lastFov || camera.fov !== lastFov || sx !== lastSX || sy !== lastSY || aspect !== lastAspect || !!(camera.view && camera.view.enabled) !== (sx !== 0 || sy !== 0)) {
       camera.fov = fov;
       // lens shift: a full-size view window moved by (-sx, -sy) half-frames puts the optical axis at NDC (sx, sy)
       // (setViewOffset also sets camera.aspect = fullWidth / fullHeight, so the full size must keep the aspect)

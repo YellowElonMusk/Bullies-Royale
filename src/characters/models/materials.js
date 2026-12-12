@@ -43,7 +43,7 @@ export function makeMaterials(atlasTex, { quality = 'med', hairColor = 0x222222,
       ...common, roughness: lerp(0.4, 0.28, hairGloss), metalness: 0, specularIntensity: lerp(0.7, 1.0, hairGloss),
       sheen: 0.7, sheenRoughness: 0.35, sheenColor: new THREE.Color(hairColor).lerp(new THREE.Color(0xffffff), 0.45).multiplyScalar(0.6),
       clearcoat: lerp(0.35, 1.0, hairGloss), clearcoatRoughness: lerp(0.3, 0.1, hairGloss),
-      ...det(hairDetail, hairDetail === 'curl' ? 1.0 : 0.6),
+      ...det(hairDetail, hairDetail === 'curl' ? 1.0 : 0.35),
     }),
     eye: new THREE.MeshPhysicalMaterial({
       ...common, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.9,

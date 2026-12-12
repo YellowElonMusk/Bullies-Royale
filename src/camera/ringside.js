@@ -137,16 +137,19 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
         if (bandChange) s.aRate = -Math.sign(s.a0 - axis || 1) * 0.012; // drift back toward the axis
         if (first) { s.dur = 9.5; s.a0 = A0 + 0.16; s.aRate = 0.016; s.h0 = 1.05; s.q0 = 7.75; }
         break;
-      case SHOT.TURNBUCKLE: { // just behind and above a corner post: turnbuckle pad in the near ground
+      case SHOT.TURNBUCKLE: { // just behind and above a corner post (refs/hero/02): post + pad in the near ground,
+        // ropes running diagonally into depth. A camera at azimuth (diagonal + δ) sees the post ≈ 7.8·sin δ m to
+        // the LEFT of its line to the ring centre: δ ≈ 0.05 puts it just right of the menu (x ≈ 0.48) instead of in
+        // front of the action, and the slow drift slides it out under the menu (parallax reveal).
         const cA = nearestAxis(wrapAngle(pa1) - Math.PI / 4) + Math.PI / 4; // nearest diagonal
-        s.a0 = cA + sgn() * rr(0.05, 0.1); s.aRate = -Math.sign(s.a0 - cA) * 0.01;
-        s.q0 = 7.85; s.h0 = rr(2.35, 2.55); s.hRate = -0.025; s.ly = -0.05; s.fov0 = 38; s.fovRate = -0.06;
+        s.a0 = cA + rr(0.04, 0.06); s.aRate = 0.008;
+        s.q0 = 7.85; s.h0 = rr(2.3, 2.5); s.hRate = -0.025; s.ly = -0.05; s.fov0 = 38; s.fovRate = -0.06;
         break;
       }
-      case SHOT.APRON_DOLLY: { // tracking dolly along one side, just off the apron, at shoulder height
+      case SHOT.APRON_DOLLY: { // tracking dolly along one side, just off the apron, just above the top rope
         s.a0 = bandChange ? axis : nearestAxis(wrapAngle(nearPrev(A0, 0.9)));
         s.lat0 = rr(-2.0, 2.0); s.latRate = -Math.sign(s.lat0 || 1) * rr(0.3, 0.45);
-        s.q0 = 7.5; s.h0 = rr(1.6, 1.85); s.ly = 0.05; s.fov0 = 37;
+        s.q0 = 7.5; s.h0 = rr(2.05, 2.3); s.ly = 0.0; s.fov0 = 37; // eye above the top rope (1.45): ropes pass under the action
         break;
       }
       case SHOT.SLOW_ORBIT: // tight orbit above rope height, inside the truss towers
@@ -157,7 +160,7 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
       case SHOT.HIGH_WIDE: // crane-high establishing view framed between the truss towers, city beyond
         s.a0 = clampOuter(bandChange ? onAxis(0.12) : nearPrev(Math.PI, 0.9));
         s.aRate = bandChange ? -Math.sign(s.a0 - axis || 1) * 0.008 : sgn() * rr(0.012, 0.022);
-        s.q0 = rr(14.4, 15.6); s.qRate = 0.03; s.h0 = rr(4.6, 5.6); s.hRate = 0.015; s.ly = -0.45; s.fov0 = 44;
+        s.q0 = rr(14.4, 15.6); s.qRate = 0.03; s.h0 = rr(4.6, 5.6); s.hRate = 0.015; s.ly = -0.45; s.fov0 = 40;
         break;
       case SHOT.WIDE_ORBIT: // slow orbit outside the truss: the towers wipe through the foreground
         s.a0 = clampOuter(bandChange ? onAxis(0.12) : nearPrev(Math.PI, 0.8));

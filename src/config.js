@@ -57,7 +57,7 @@ export const PALETTE = {
   skyMid: 0x4a0712,
   skyHorizon: 0xff4a12,
   smoke: 0x1b0d0d,
-  fog: 0x3a0a0c,
+  fog: 0x4d3b44, // dusky mauve (measured: the old #3a0a0c read as 'everything the same red')
   lava: 0xff3c00,
   lavaHot: 0xffae00,
   ember: 0xff6a1a,

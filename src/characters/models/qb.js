@@ -32,7 +32,7 @@ export function buildQB(C) {
   const { body, B, atlas: A, L, k, meta } = C;
   const col = meta.colors;
   const NAVY = col.primary, CREAM = col.secondary, SKIN = col.skin, WHITE = 0xf1eee6;
-  const PANTS = 0xc9bea6; // dirty cream
+  const PANTS = 0xb8a585; // dirty khaki-cream (sheet: warm tan, darker than the cream leather)
   const LEATHER = 0xd8c7a3; // cream leather, a touch warmer/darker than the knit cream so it reads as hide
   const cY = L.clavY;
 
@@ -87,7 +87,7 @@ export function buildQB(C) {
     const fz = base(0, (yBelt0 + yBelt1) / 2, 0.011 * k);
     const buckle = grid(2, 4, (u, v) => [fz[0] + (u - 0.5) * 0.05 * k, lerp(yBelt0 - 0.003 * k, yBelt1 + 0.003 * k, v), fz[2] + 0.002 * k], { orient: [0, 0, 1] });
     const bk = shell(buckle, 0.004 * k);
-    B.metal.add(bk.outer, { color: 0xb9bcc4, weights: tW }); B.metal.add(bk.inner, { color: 0x8a8d96, weights: tW });
+    B.metal.add(bk.outer, { color: 0x8a8578, weights: tW }); B.metal.add(bk.inner, { color: 0x5a564e, weights: tW });
     // cream webbing tail hanging over the fly
     const tab = grid(8, 2, (u, v) => {
       const y = lerp(yBelt0 + 0.004 * k, L.crotchY + 0.05 * k, v);
@@ -236,12 +236,6 @@ function buildQBHair(C, info) {
     const dirs = [dir(phi, lat0 + 0.2), dir(phi - 0.08, lat0 + 0.02), dir(phi - 0.2, 0.74), dir(phi - 0.32, 0.6 + 0.04 * i)];
     B.hair.add(refToRig(info, strand(dirs, { w: 0.011, t: 0.0035, off: 0.004 + 0.003 * i, wave: 0.03, waves: 1.0, phase: i * 1.7, rows: 12, lift: 0.006 })), { color: sCol, weights: W, detail: 16 });
   }
-  // nape flicks
-  for (let i = 0; i < 7; i++) {
-    const phi = Math.PI + lerp(-0.9, 0.9, i / 6);
-    const dirs = [dir(phi, 0.32), dir(phi * 1.0, 0.0), dir(phi + 0.1 * Math.sign(Math.sin(phi)), -0.22)];
-    B.hair.add(refToRig(info, strand(dirs, { w: 0.022, t: 0.005, off: 0.0005, wave: 0.01, waves: 0.8, phase: i, rows: 8 })), { color: (p, u, v) => mixHex(ROOT, MID, 0.3 + 0.5 * v), weights: W, detail: 16 });
-  }
 }
 
 /* ------------------------------------------------------------------ painters */
@@ -269,10 +263,10 @@ function paintQBFace(g, w, h, uvAt) {
   // scuffed left cheekbone: raw graze + redness
   const [sx, sy] = uvAt(0.054, 0.032, 0.07);
   let gr = g.createRadialGradient(sx, sy, 0, sx, sy, w * 0.06);
-  gr.addColorStop(0, 'rgba(190,70,60,0.5)'); gr.addColorStop(1, 'rgba(190,70,60,0)');
+  gr.addColorStop(0, 'rgba(190,90,70,0.28)'); gr.addColorStop(1, 'rgba(190,90,70,0)');
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(140,40,35,0.7)'; g.lineWidth = 1;
-  for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(sx - 8 + i * 2, sy - 4 + i); g.lineTo(sx - 2 + i * 2, sy + 3 + i * 0.6); g.stroke(); }
+  g.strokeStyle = 'rgba(140,50,40,0.45)'; g.lineWidth = 1;
+  for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(sx - 8 + i * 2, sy - 4 + i); g.lineTo(sx - 2 + i * 2, sy + 3 + i * 0.6); g.stroke(); }
   // bridge-of-nose nick
   const [nx, ny] = uvAt(0.004, 0.075, 0.1);
   g.fillStyle = 'rgba(160,60,50,0.55)'; g.fillRect(nx - 3, ny - 1, 6, 2);

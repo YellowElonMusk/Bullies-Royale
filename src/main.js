@@ -45,7 +45,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; // post.js may override
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = quality.shadows;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // r187 removed PCFSoftShadowMap
 renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();

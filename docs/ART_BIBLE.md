@@ -59,7 +59,8 @@ volumetric haze, wet reflective surfaces, embers in the air.
 ## 4. Performance budget (iPhone 13–16, Safari, WebGL2) — hard rules
 - Target 60 fps at `med` quality on iPhone 14; never below 30. Adaptive DPR exists in main.js — don't fight it.
 - Whole-scene draw calls ≤ `quality.maxDrawCalls` (med 260). Triangles ≤ 1.2 M visible at med.
-  Rough per-module call budgets (med): city 70, arena 70, characters 4×15 = 60, atmosphere+fx 25, post ~10.
+  Rough per-module call budgets (med): city 70, arena 70, characters 4×15 = 60, atmosphere+fx 25. Post is budgeted by
+  cost, not calls: 16 small passes at med ≈ 3–4 full-resolution passes (bloom mips at ≤ half res, shafts at quarter).
 - Use `InstancedMesh`, merged geometry (`BufferGeometryUtils.mergeGeometries`), texture atlases, shader-based
   procedural windows instead of thousands of meshes. Prefer one material per family.
 - No per-frame allocations in `update()` (no `new Vector3` per frame). `update(dt, t)` must accept dt = 0.
@@ -140,8 +141,8 @@ DIALS:      REALISM 6 · DENSITY 8 · LIFE 8
 **Direction "Infernal neon night"** (starting numbers; only a check moves them)
 - Sun: the hell-eclipse, elevation ≈ 9°, toward +Z (behind the tower from the drone start). Colour `#ff6a2a`,
   intensity ≈ 1.2 — it is a backlight/rim, not a flood.
-- Fill: `HemisphereLight(sky #3a0d12, ground #ff4a1a, 0.35)` — lava bounce from below. Never a bright AmbientLight.
-- Fog: `#3a0a0c`, FogExp2 ≈ 0.00035 for this 5 km world; far towers fade toward the sky colour behind them,
+- Fill: `HemisphereLight(sky #3a2440, ground #ff4a1a, 0.4)` (violet sky after the first check) — lava bounce from below. Never a bright AmbientLight.
+- Fog: `#4d3b44` dusky mauve (was #3a0a0c — measured as monochrome red), FogExp2 ≈ 0.00035 for this 5 km world; far towers fade toward the sky colour behind them,
   and haze toward the eclipse is hotter/brighter than haze away from it (one constant fog colour looks fake).
 - Exposure: 1.05 with ACES Filmic.
 - Palette: blood-red/oxide sky, ember orange, **neon magenta + cyan as the cool counterweight**, warm near-black

@@ -195,7 +195,7 @@ export function createFightDirector(ctx, fighters) {
       for (let q = 0; q < 4; q++) {
         const yaw = q * PI * 0.5; // facing +Z, +X, -Z, -X
         const fx = Math.round(Math.sin(yaw)), fz = Math.round(Math.cos(yaw));
-        const along = ROOT_HALF + 0.12 - d.rope; // anchor coordinate along the facing axis (relative to the centre)
+        const along = ROOT_HALF - d.rope; // anchor coordinate along the facing axis: the victim's rope mark lands on the root limit
         // keep the lateral coordinate near the victim's, away from the corners
         const latV = fx !== 0 ? (V.pos.z - CZ) : (V.pos.x - CX);
         const lat = clamp(latV, -2.0, 2.0);

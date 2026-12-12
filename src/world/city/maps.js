@@ -165,7 +165,7 @@ export function bakeMaps(THREE, L, extent) {
   for (const b of L.buildings) {
     if (!b.front) continue;
     const x = b.side * AVE.half;
-    for (let z = b.z0 + 3; z < b.z1 - 3; z += 6) A.splat(x, z, 4.5, [1.0, 0.6, 0.32], 0.35);
+    for (let z = b.z0 + 3; z < b.z1 - 3; z += 6) A.splat(x, z, 3.2, [1.0, 0.6, 0.32], 0.16 + 0.2 * hash1(z * 0.37 + b.side * 11.3));
   }
   A.blur(1);
   const ave = A.texture(THREE, 'BR.city.aveLight');

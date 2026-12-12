@@ -508,7 +508,7 @@
   opacity: 0; transform: translate(-50%, -12px); pointer-events: none; transition: opacity .25s ease, transform .35s var(--ease-out);
 }
 .br-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
-.br-toast.is-side { max-width: min(340px, calc(100vw - var(--sar) - 20px - var(--col-w) - var(--left))); transform: translate(-10px, -50%); }
+.br-toast.is-side { max-width: min(440px, calc(100vw - var(--sar) - var(--gut) - var(--col-w) - var(--left) - 12px)); transform: translate(-10px, -50%); }
 .br-toast.is-side.is-on { transform: translate(0, -50%); }
 .br-toast-ico { color: var(--mag); font-size: 15px; flex: none; }
 .br-fps {
