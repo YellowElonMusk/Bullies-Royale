@@ -59,7 +59,9 @@ export const HEAD_DEFAULT = {
  */
 export const HEAD_HERO = {
   k: 0.012,
-  center: [0, 0.066, 0.05], // projection centre further forward: rays meet the eye sockets / nose sides less obliquely
+  center: [0, 0.06, 0.03],
+  // rays toward the upper face start further forward (eye sockets / nose sides less oblique); jaw/neck rays don't
+  centerShift: [0, 0.006, 0.022],
   cranium: [0, 0.094, -0.014, 0.076, 0.096, 0.1],
   forehead: [0, 0.108, 0.024, 0.067, 0.064, 0.072],
   jaw: [0, 0.0, 0.03, 0.05, 0.044, 0.058], // soft face mass (cheeks/mouth region); bones below give the shape
@@ -241,10 +243,13 @@ export function buildHead(opts) {
     return [Math.cos(l) * Math.sin(phi), Math.sin(l), Math.cos(l) * Math.cos(phi)];
   };
   // NOTE: u=0.5 maps to the front (phi+PI = 0), the seam sits at the back of the skull.
+  const CS = h.centerShift || [0, 0, 0];
   const headRef = grid(rows, cols, (u, v) => {
     const d = dirOf(u, v);
-    const t = rayHit(sdf, C[0], C[1], C[2], d[0], d[1], d[2]);
-    return [C[0] + d[0] * t, C[1] + d[1] * t, C[2] + d[2] * t];
+    const w = smooth(-0.3, 0.1, v * Math.PI - Math.PI / 2) * Math.pow(Math.max(0, d[2] / Math.max(1e-6, Math.hypot(d[0], d[2]))), 2);
+    const o0 = C[0] + CS[0] * w, o1 = C[1] + CS[1] * w, o2 = C[2] + CS[2] * w;
+    const t = rayHit(sdf, o0, o1, o2, d[0], d[1], d[2]);
+    return [o0 + d[0] * t, o1 + d[1] * t, o2 + d[2] * t];
   }, { wrapU: true, us, vs });
   const toRigSurface = (sr) => {
     const pos = new Float32Array(sr.pos.length), nor = new Float32Array(sr.nor.length);

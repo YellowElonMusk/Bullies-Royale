@@ -112,9 +112,9 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
   } else if ( kind == 1 ) {
     // roof: tar / gravel, wet patches, sparse skylights + a helipad ring on some
     float n = cNoise( vFac * 0.35 + seed * 40.0 );
-    albedo = vCol * ( 0.55 + 0.35 * n );
+    albedo = vCol * ( 0.4 + 0.3 * n );
     float wet = smoothstep( 0.55, 0.72, cNoise( vFac * 0.06 + seed * 13.0 ) );
-    rough = mix( 0.75, 0.18, wet );
+    rough = mix( 0.8, 0.3, wet );
     albedo *= 1.0 - 0.35 * wet;
     vec2 rc = floor( vFac / 7.0 );
     float rh = cH12( rc + seed * 31.0 );
@@ -193,34 +193,41 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
     bool band = hf > 0.955, dead = hf < 0.08;
     // the top two floors are mechanical (dark) except on glass towers (lit crown band)
     float fromTop = vFace.y - vFac.y;
-    // occupancy is correlated per floor (some floors busy, some empty) so towers read in horizontal
-    // bands. Multi-scale: once single windows blur, runs of rooms switch together, then 2-floor blocks,
-    // and only sub-pixel blocks fall back to the plain average, so distant facades keep a patchy
-    // lit / dark read instead of fading to a flat grey plate.
+    // Occupancy is correlated per floor (busy floors, empty floors) so towers read in horizontal bands.
+    // Pixel-adaptive: lit / dark is decided per block of 2^lx rooms x 2^ly floors, the block size tracking
+    // the pixel footprint (~2.5 px per block), with neighbouring levels cross-faded (no popping). Far
+    // facades keep the fine lit / dark grain of a real night skyline instead of a flat grey average.
     float floorP = clamp( litP + ( cH12( vec2( id.y * 0.73 + 1.0, seed * 41.0 ) ) - 0.5 ) * 1.1, 0.0, 1.0 );
-    float blkP = clamp( litP + ( cH12( vec2( floor( id.y * 0.5 ) * 0.91 + 2.0, seed * 43.0 ) ) - 0.5 ) * 1.1, 0.0, 1.0 );
-    float runW = ( style == 1 || style == 4 ) ? 10.0 : 5.0;
-    float runH = cH12( vec2( floor( id.x / runW ), id.y ) + seed * 71.3 );
-    float blkH = cH12( floor( id / vec2( runW, 2.0 ) ) + seed * 23.9 );
-    float cellLit = band ? 1.0 : dead ? 0.0 : step( hr, floorP );
-    float rowLit = band ? 1.0 : dead ? 0.0 : step( runH, floorP );
-    if ( store ) { cellLit = step( 0.25, hr ); rowLit = 0.75; }
-    float lit = mix( cellLit, rowLit, lodX );
-    lit = mix( lit, step( blkH, blkP ) * 0.9 + 0.04, lodY );
-    lit = mix( lit, litP * 0.9 + 0.04, smoothstep( 1.6, 4.0, fw.y ) );
+    vec2 lv = clamp( log2( max( fw * 2.5, vec2( 1.0 ) ) ), vec2( 0.0 ), vec2( 5.0 ) );
+    vec2 l0 = floor( lv ), lf = lv - l0;
+    float occ[ 4 ];
+    vec2 b00 = vec2( 0.0 );
+    for ( int k = 0; k < 4; k ++ ) {
+      vec2 l = l0 + vec2( float( k & 1 ), float( k >> 1 ) );
+      vec2 b = floor( id / exp2( l ) );
+      if ( k == 0 ) b00 = b + l * 31.7;
+      float P = l.y < 0.5 ? floorP : clamp( litP + ( cH12( vec2( b.y * 0.91 + l.y * 3.1, seed * 43.0 ) ) - 0.5 ) * 1.1, 0.0, 1.0 );
+      float h = ( l.x + l.y < 0.5 ) ? hr : cH12( b + seed * 23.9 + l * vec2( 7.1, 3.7 ) );
+      float o = step( h, P );
+      if ( l.y < 0.5 ) o = band ? 1.0 : dead ? 0.0 : o;
+      occ[ k ] = o;
+    }
+    float lit = mix( mix( occ[ 0 ], occ[ 1 ], lf.x ), mix( occ[ 2 ], occ[ 3 ], lf.x ), lf.y );
+    if ( store ) lit = mix( step( 0.25, hr ), 0.75, lodX );
+    bool blocky = l0.x + l0.y > 0.5;
     if ( fromTop < cell.y * 1.6 && !store ) lit *= ( style == 1 ) ? 1.6 : 0.15;
     // rare flicker (failing tubes)
     float hfl = cH12( id + seed * 3.7 + 0.5 );
     if ( hfl < 0.012 && lodX < 0.5 ) lit *= step( 0.35, cNoise( vec2( uTime * 9.0, hfl * 300.0 ) ) );
 
     float ht = cH12( vec2( floor( id.x / roomW ), id.y ) * 1.37 + seed * 11.0 );
-    vec3 tint = brTint( ht, store ? 3 : style );
     vec3 tintAvg = style == 1 ? vec3( 0.95, 0.78, 0.62 ) : style == 2 ? vec3( 1.0, 0.42, 0.12 ) : style == 3 ? vec3( 0.95, 0.6, 0.55 ) : vec3( 1.0, 0.68, 0.4 );
-    // runs / blocks keep their own tint (offices warm-white, some cool LED floors) until fully averaged
-    tint = mix( tint, mix( brTint( lodY > 0.5 ? blkH * 1.7 - floor( blkH * 1.7 ) : runH * 1.9 - floor( runH * 1.9 ), store ? 3 : style ), tintAvg, 0.35 ), lodX );
-    tint = mix( tint, tintAvg, smoothstep( 1.6, 4.0, fw.y ) );
-    float inten = mix( 0.45, 1.3, cH12( id + seed * 7.1 ) );
-    inten = mix( inten, 0.85, lodX );
+    // blocks keep their own tint / brightness (warm offices, some cool LED floors), slightly pulled to the mean
+    float bh = cH12( b00 * 1.37 + seed * 11.0 );
+    vec3 tint = blocky ? mix( brTint( bh, store ? 3 : style ), tintAvg, 0.3 ) : brTint( ht, store ? 3 : style );
+    if ( store ) tint = mix( brTint( ht, 3 ), tintAvg, lodX );
+    float inten = mix( 0.45, 1.3, cH12( ( blocky ? b00 : id ) + seed * 7.1 ) );
+    inten = mix( inten, 0.85, 0.4 * lodX );
     // interior read: ceiling brighter than the sill, some drawn blinds
     float interior = mix( 0.72 + 0.45 * ( f.y + 0.5 ), 0.95, lodY );
     if ( style == 3 && lodY < 0.5 ) interior *= mix( 1.0, 0.35, step( 0.8, ht ) * step( abs( f.x ), 0.12 ) );
@@ -293,9 +300,10 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
     vec3 Rr = reflect( Vv, N );
     float hN = clamp( vWPos.y / 320.0, 0.0, 1.0 );
     float horizon = mix( 0.45, -0.05, hN );
-    brSpecOcc = mix( smoothstep( horizon - 0.08, horizon + 0.25, Rr.y ), 1.0, step( 0.5, N.y ) );
+    // (roofs: parapets, plant and the taller neighbours still hide the low sky)
+    brSpecOcc = mix( smoothstep( horizon - 0.08, horizon + 0.25, Rr.y ), 0.3 + 0.4 * smoothstep( 0.2, 0.7, Rr.y ), step( 0.5, N.y ) );
     brSpecOcc = max( brSpecOcc, 0.04 );
-    brDiffOcc = mix( mix( 0.22, 0.85, hN ), 1.0, step( 0.5, N.y ) );
+    brDiffOcc = mix( mix( 0.22, 0.85, hN ), 0.7, step( 0.5, N.y ) );
   }
   diffuseColor.rgb = albedo;
   roughnessFactor = rough;

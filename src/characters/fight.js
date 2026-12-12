@@ -41,8 +41,11 @@ export function createFightDirector(ctx, fighters) {
   const rand = (a, b) => a + (b - a) * rng();
 
   /* ------------------------------------------------------------------ move table (generic + specials + clips) */
-  // debug staging: ?fmove=<move>&fa=<attacker idx>&fv=<victim idx>[&fyaw=<anchor yaw>] loops one move on one pair
-  const forcedName = params.fmove || null;
+  // Debug staging (all optional, default off):
+  //   ?fmove=<move>&fa=<attacker idx>&fv=<victim idx>[&fyaw=<anchor yaw>]  [&fmove2=..&fa2=..&fv2=..]
+  // stages the move(s) at exactly t = 1 s (participants snapped to their marks, victims of ground moves start lying),
+  // then repeats it whenever the pair is free again. Used for dense slow-motion still sequences.
+  const stagings = [];
   let forced = null, forcedYaw = null;
   const DEFS = {};
   for (const [k, m] of Object.entries(MOVES)) DEFS[k] = { name: k, ...m };
@@ -67,7 +70,13 @@ export function createFightDirector(ctx, fighters) {
     d.extent = 0;
     for (const r of d.roleNames) for (const k of d.rootC[r]) d.extent = Math.max(d.extent, Math.hypot(k.x, k.z));
   }
-  if (forcedName && DEFS[forcedName]) { forced = DEFS[forcedName]; forcedYaw = params.fyaw !== undefined ? Number(params.fyaw) : null; }
+  for (const sfx of ['', '2']) {
+    const d = DEFS[params['fmove' + sfx]];
+    if (!d) continue;
+    stagings.push({ def: d, a: Number(params['fa' + sfx] ?? (sfx ? 1 : 0)), v: Number(params['fv' + sfx] ?? (sfx ? 3 : 2)) });
+  }
+  if (stagings.length) { forced = stagings[0].def; forcedYaw = params.fyaw !== undefined ? Number(params.fyaw) : null; }
+  const stagingOf = (i) => { for (const g of stagings) if (g.a === i || g.v === i) return g; return null; };
   const ATTACKS = Object.values(DEFS).filter((d) => !d.tags.includes('getup') && !d.tags.includes('taunt') && !d.tags.includes('double') && !d.tags.includes('hold'));
   const DOUBLES = Object.values(DEFS).filter((d) => d.tags.includes('double'));
 
@@ -368,11 +377,18 @@ export function createFightDirector(ctx, fighters) {
   /* ------------------------------------------------------------------ decisions */
   let clock = 0, nextTaunt = rand(9, 13), tauntDue = false, nextSwap = rand(14, 20), nextDouble = rand(18, 26);
   let hype = 0;
-  const forcedA = params.fa !== undefined ? Number(params.fa) : 0, forcedV = params.fv !== undefined ? Number(params.fv) : 2;
-  if (forced && F[forcedA] && F[forcedV]) { // debug: loop one move on one pair (?fmove=name&fa=0&fv=2)
-    F[forcedA].opp = forcedV; F[forcedV].opp = forcedA;
-    F[forcedA].pos.set(CX - 0.4, MAT_Y, CZ - 0.6); F[forcedV].pos.set(CX + 0.4, MAT_Y, CZ + 0.6);
-  }
+  stagings.forEach((g, k) => {
+    const A = F[g.a], V = F[g.v];
+    if (!A || !V) return;
+    A.opp = g.v; V.opp = g.a; A.think = 0; V.think = 1e9;
+    g.spotX = CX + (stagings.length > 1 ? (k ? 1.9 : -1.9) : 0); g.spotZ = CZ + (stagings.length > 1 ? 0.3 : 0);
+    V.pos.set(g.spotX, MAT_Y, g.spotZ); A.pos.set(g.spotX - 1.2, MAT_Y, g.spotZ);
+    V.yaw = -PI / 2; A.yaw = PI / 2;
+    if (g.def.need === 'up' || g.def.need === 'down') { // ground move: the victim starts lying
+      V.mode = 'down'; V.lie = g.def.need; V.downT = 1e9;
+      V.anim.play(V.lib[g.def.need === 'up' ? 'hold_up' : 'hold_down'].A, 0); V.anim.extTime = true;
+    }
+  });
 
   const available = (P) => P.mode === 'neutral';
   const canPerform = (d, P) => !d.who || d.who.includes(P.id);
@@ -423,10 +439,17 @@ export function createFightDirector(ctx, fighters) {
       if (P.think > 0) continue;
       const O = F[P.opp];
       if (forced) {
-        if (P.i !== forcedA || !O || !(available(O) || O.mode === 'down')) { P.think = 0.5; continue; }
-        const need = forced.need || 'stand';
+        const g = stagingOf(P.i);
+        if (!g || g.a !== P.i || !O || !(available(O) || O.mode === 'down')) { P.think = 0.5; continue; }
+        if (clock < 1) { P.think = 1 - clock; continue; }
+        const need = g.def.need || 'stand';
         if ((O.mode === 'down' ? O.lie : 'stand') !== need) { P.think = 0.4; continue; }
-        if (!stage(forced, P, O)) P.think = 0.5;
+        const m = stage(g.def, P, O);
+        if (!m) { P.think = 0.5; continue; }
+        // snap everyone to their marks and start right now (deterministic timing for still sequences)
+        for (const Q of m.parts) { Q.pos.set(Q.mark.x, MAT_Y, Q.mark.z); Q.yaw = Q.mark.yaw; Q.vel.set(0, 0, 0); Q.anim.resetFeet(); }
+        begin(m);
+        g.t0 = clock;
         continue;
       }
       // big signature taunt when the opponent is down
@@ -469,8 +492,9 @@ export function createFightDirector(ctx, fighters) {
     if (P.mode === 'neutral' && O) {
       const dx = P.pos.x - O.pos.x, dz = P.pos.z - O.pos.z;
       const dist = Math.hypot(dx, dz) || 1e-3;
-      if (forced && P.i === forcedV) { // debug staging: the victim waits at the centre
-        des.set((CX - P.pos.x) * 2, 0, (CZ - P.pos.z) * 2);
+      const gS = forced ? stagingOf(P.i) : null;
+      if (gS && gS.v === P.i) { // debug staging: the victim waits on its spot
+        des.set((gS.spotX - P.pos.x) * 2, 0, (gS.spotZ - P.pos.z) * 2);
         P.yaw = approachAngle(P.yaw, Math.atan2(O.pos.x - P.pos.x, O.pos.z - P.pos.z), 4, dt);
         P.vel.x = approach(P.vel.x, des.x, 4, dt); P.vel.z = approach(P.vel.z, des.z, 4, dt);
         P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt; P.runW = 0;
@@ -490,7 +514,7 @@ export function createFightDirector(ctx, fighters) {
       if (P.pause > 0) P.pause -= dt;
       const tang = P.pause > 0 ? 0 : 0.55 * P.strafe * pers.speed / 1.3;
       des.set(nx * radial - nz * tang, 0, nz * radial + nx * tang);
-      if (forced && P.i !== forcedA) { // debug staging: bystanders keep to the far corner
+      if (forced && !stagingOf(P.i)) { // debug staging: bystanders keep to the far corner
         const px = CX + 3.3 - (P.i % 2) * 1.3, pz = CZ + 3.4;
         des.set((px - P.pos.x) * 1.5, 0, (pz - P.pos.z) * 1.5);
       }
