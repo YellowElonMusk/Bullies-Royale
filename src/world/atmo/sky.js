@@ -1,0 +1,293 @@
+// Bullies Royale — infernal sky dome: blood-red gradient, churning fire-lit smoke ceiling, the black
+// eclipse hell-sun with a roaring corona, crepuscular streaks, in-cloud lightning, and (env mode only)
+// a fake burning city in the lower hemisphere for the PMREM reflections.
+//
+// Rendered as a camera-centred direction box pinned to the far plane and drawn after all opaque geometry
+// (renderOrder 1000, depth test <=, no depth write): effectively at infinity, and only uncovered pixels
+// run the (expensive) sky shader. The haze toward the horizon
+// uses the same model as the global fog (glsl.js) so the fogged skyline melts seamlessly into it.
+import * as THREE from 'three';
+import { GLSL_ATMO, GLSL_NOISE, COLORS, glslVec3 as v3 } from './glsl.js';
+
+// Linear HDR (pre-exposure). Calibrated against ACES: 0.01 ≈ near black, 0.12 ≈ blood red, 0.5 ≈ hot orange.
+const C = {
+  top: new THREE.Color(0.010, 0.0016, 0.0024),
+  mid: new THREE.Color(0.075, 0.008, 0.008),
+  horizon: new THREE.Color(0.30, 0.055, 0.02),
+  smoke: new THREE.Color(0.016, 0.0065, 0.0055),
+  fire: new THREE.Color(0.46, 0.06, 0.013),
+  fireHot: new THREE.Color(1.1, 0.36, 0.09),
+  flash: new THREE.Color(0xc9a8ff).multiplyScalar(5.0),
+  coronaHot: new THREE.Color(1.0, 0.85, 0.65).multiplyScalar(9.0),
+  corona: new THREE.Color(1.0, 0.45, 0.12).multiplyScalar(3.6),
+  coronaDeep: new THREE.Color(1.0, 0.16, 0.03).multiplyScalar(1.4),
+  halo: new THREE.Color(1.0, 0.26, 0.06).multiplyScalar(0.45),
+  disc: new THREE.Color(0x120203).multiplyScalar(0.06),
+  erupt: new THREE.Color(1.0, 0.3, 0.06).multiplyScalar(1.6),
+};
+
+const vertexShader = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  // Direction-only transform: rotation part of the view matrix, w = 0 drops the translation.
+  vec4 clip = projectionMatrix * vec4( mat3( viewMatrix ) * position, 0.0 );
+  // Pin to (just inside) the far plane: drawn after the opaque pass with depthFunc <=, so early-z skips
+  // every pixel already covered by the city / ring / fighters (the sky shader is the priciest pixel).
+  clip.z = clip.w * 0.999999;
+  gl_Position = clip;
+}`;
+
+const fragmentShader = /* glsl */ `
+#define NUM_VOLC 5
+varying vec3 vDir;
+uniform float uTime;
+uniform float uFlash;
+uniform vec3 uFlashDir;
+uniform float uBolt;
+uniform float uEnv;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform vec3 uCamPos;
+uniform vec4 uVolc[ NUM_VOLC ]; // crater summit xyz, w = eruption strength
+${GLSL_ATMO}
+${GLSL_NOISE}
+#define SKY_TOP ${v3(C.top)}
+#define SKY_MID ${v3(C.mid)}
+#define SKY_HOR ${v3(C.horizon)}
+#define SMOKE ${v3(C.smoke)}
+#define FIRE ${v3(C.fire)}
+#define FIRE_HOT ${v3(C.fireHot)}
+#define FLASH_COL ${v3(C.flash)}
+#define CORONA_HOT ${v3(C.coronaHot)}
+#define CORONA ${v3(C.corona)}
+#define CORONA_DEEP ${v3(C.coronaDeep)}
+#define HALO ${v3(C.halo)}
+#define DISC ${v3(C.disc)}
+#define ERUPT ${v3(C.erupt)}
+#define SUN_R 0.068
+
+// Fbm sampled on a circle (periodic in angle) — for the crepuscular rays.
+float ringNoise( float th, float freq, vec2 off ) {
+  return brFbm3( vec2( cos( th ), sin( th ) ) * freq + off );
+}
+// Value noise that tiles with period P along x (lattice units) — seamless flames around the disc.
+float tileNoise( vec2 p, float P ) {
+  vec2 i = floor( p );
+  vec2 fr = fract( p );
+  vec2 u = fr * fr * ( 3.0 - 2.0 * fr );
+  float x0 = mod( i.x, P ), x1 = mod( i.x + 1.0, P );
+  float a = brHash12( vec2( x0, i.y ) ), b = brHash12( vec2( x1, i.y ) );
+  float c = brHash12( vec2( x0, i.y + 1.0 ) ), dd = brHash12( vec2( x1, i.y + 1.0 ) );
+  return mix( mix( a, b, u.x ), mix( c, dd, u.x ), u.y );
+}
+// Flame tongues licking outward from the eclipse limb. u = angle/2pi in [0,1), x = radial distance.
+float coronaFlames( float u, float x, float t ) {
+  float f = 0.0, amp = 0.5, P = 18.0;
+  vec2 p = vec2( u * P, x * 2.2 - t * 0.9 );
+  for ( int i = 0; i < 3; i ++ ) {
+    f += amp * tileNoise( p, P );
+    P *= 2.0; p = vec2( p.x * 2.0, p.y * 2.0 + 3.1 ); amp *= 0.5;
+  }
+  return f / 0.875;
+}
+
+void main() {
+  vec3 d = normalize( vDir );
+  float h = d.y;
+  float t = uTime;
+  float up = clamp( h, 0.0, 1.0 );
+  float cs = dot( d, BR_SUN_DIR );
+
+  // ---- 1. base gradient: black zenith -> blood red -> hot horizon band
+  vec3 col = mix( SKY_MID, SKY_TOP, smoothstep( 0.03, 0.55, up ) );
+  col += SKY_HOR * exp( - up * 14.0 );
+
+  // ---- 2. horizon haze: identical model to the scene fog, ray to "infinity" (8 km) or to the ground
+  float dist = 8000.0;
+  if ( h < 0.0 ) dist = min( dist, ( uCamPos.y - BR_FOG_FLOOR ) / max( - h, 1e-4 ) );
+  vec4 haze = brHellFog( uCamPos, uCamPos + d * dist, uFogColor, uFogDensity );
+  float hazeA = haze.a;
+  if ( h < 0.0 ) {
+    // ray-cast hell plain at street level: scorched dark crust cracked by lava fields, seen through the haze
+    vec3 gp = uCamPos + d * dist;
+    float lf = brFbm3( gp.xz * 0.0011 + 4.0 );
+    float cracks = smoothstep( 0.035, 0.0, abs( brNoise( gp.xz * 0.006 ) - 0.5 ) );
+    float lava = smoothstep( 0.58, 0.8, lf ) + cracks * smoothstep( 0.45, 0.62, lf ) * 0.6;
+    col = vec3( 0.018, 0.008, 0.006 ) + vec3( 1.0, 0.22, 0.03 ) * lava * ( 1.2 + 0.4 * sin( t * 0.7 + lf * 20.0 ) );
+    if ( dist >= 8000.0 ) hazeA = 1.0;
+  }
+  col = mix( col, haze.rgb, hazeA );
+
+  // ---- 3. churning smoke ceiling lit from beneath by hellfire (domain-warped fbm on a cloud deck),
+  //         composited over the haze and dissolving into it toward the horizon
+  float cloud = 0.0;
+  if ( h > -0.02 ) {
+    float hh = max( h, 0.0 ) + 0.07;
+    vec2 uv = d.xz / hh * 0.55;                // perspective projection onto the deck
+    uv += vec2( 0.012, 0.022 ) * t;            // slow drift
+    vec2 q = vec2( brFbm3( uv * 0.45 + vec2( 0.0, t * 0.012 ) ),
+                   brFbm3( uv * 0.45 + vec2( 5.2, 1.3 ) - vec2( t * 0.010, 0.0 ) ) );
+    vec2 w = uv + 2.4 * q + vec2( t * 0.02, - t * 0.008 );
+    float n = brFbm5( w );
+    // second tap displaced toward the light (the burning city / horizon) -> billow relief
+    float n2 = brFbm3( w + normalize( d.xz + 1e-4 ) * 0.12 );
+    cloud = smoothstep( 0.26, 0.62, n );
+    float relief = clamp( ( n - n2 ) * 7.0 + 0.3, 0.0, 1.0 );
+    relief *= relief;
+    // big slow "fire zones": parts of the ceiling above big fires glow much hotter
+    float zone = smoothstep( 0.45, 0.9, brNoise( uv * 0.1 + q * 0.7 + 3.7 ) );
+    float horizonLit = exp( - up * 4.0 );
+    float sunLit = pow( max( cs, 0.0 ), 10.0 );
+    vec3 fire = FIRE * ( 0.16 + 1.0 * horizonLit + 1.4 * zone * ( 0.3 + horizonLit ) ) + FIRE_HOT * sunLit * 0.5;
+    vec3 cloudCol = mix( SMOKE, fire, relief );
+    cloudCol *= mix( 1.0, 0.35, smoothstep( 0.62, 0.95, n ) );            // thick cores self-shadow
+    cloudCol += FIRE_HOT * sunLit * cloud * pow( 1.0 - cloud, 2.0 ) * 3.0;  // backlit silver (fire) lining
+    // lightning flash lighting the inside of the clouds
+    float fdot = dot( d, uFlashDir ) - 1.0;
+    float fl = uFlash * ( exp( fdot * 70.0 ) + 0.06 * exp( fdot * 14.0 ) );
+    cloudCol += FLASH_COL * 0.32 * fl * ( 0.12 + 1.8 * n * n );
+    col += FLASH_COL * 0.004 * uFlash;
+    // aerial perspective of the deck itself: far deck melts into the horizon haze
+    float deckVis = smoothstep( -0.01, 0.2, h );
+    cloudCol = mix( haze.rgb * 0.85, cloudCol, deckVis );
+    col = mix( col, cloudCol, cloud * ( 0.35 + 0.65 * deckVis ) );
+  }
+
+  // ---- 3b. eruption glow: each crater lights its ash column and the cloud base above it
+  if ( uEnv < 0.5 && h > -0.02 ) {
+    for ( int i = 0; i < NUM_VOLC; i ++ ) {
+      vec3 vp = uVolc[ i ].xyz - uCamPos;
+      float dv = length( vp );
+      vec3 vd = vp / dv;
+      vec3 hz = normalize( vec3( vd.x, 0.0, vd.z ) );
+      if ( dot( d.xz, hz.xz ) <= 0.0 ) continue;
+      float sc = 4800.0 / dv;                            // angular scale of a ~1.5 km plume
+      float dx = dot( d, vec3( hz.z, 0.0, - hz.x ) ) / sc;
+      float dy = ( d.y - vd.y ) / sc;
+      float wid = 0.025 + max( dy, 0.0 ) * 0.42;
+      float column = exp( - dx * dx / ( wid * wid ) ) * exp( - max( dy, 0.0 ) * 5.5 ) * smoothstep( -0.012, 0.004, dy );
+      float bloomGlow = exp( - ( dx * dx + dy * dy ) / 0.03 );
+      float flick = 0.8 + 0.2 * sin( uTime * 4.7 + float( i ) * 1.7 ) * sin( uTime * 2.3 + float( i ) );
+      col += ERUPT * ( column * 0.9 + bloomGlow * 0.35 ) * uVolc[ i ].w * flick * ( 1.0 - 0.5 * cloud * smoothstep( 0.1, 0.3, dy ) );
+    }
+  }
+
+  // ---- 3c. forked lightning bolt from the flash point down to the horizon (some strikes only)
+  if ( uEnv < 0.5 && uFlash > 0.05 && uBolt > 0.45 ) {
+    vec3 fd = uFlashDir;
+    vec3 rgt = normalize( vec3( fd.z, 0.0, - fd.x ) );
+    float bx = dot( d, rgt );
+    float by = d.y;
+    float seed = uBolt * 97.0;
+    if ( dot( d.xz, fd.xz ) > 0.0 && by < fd.y && by > -0.02 ) {
+      float yy = ( fd.y - by );
+      float path = ( brNoise( vec2( yy * 9.0, seed ) ) - 0.5 ) * 0.09 + ( brNoise( vec2( yy * 40.0, seed + 5.0 ) ) - 0.5 ) * 0.025
+                 + ( brNoise( vec2( yy * 160.0, seed + 9.0 ) ) - 0.5 ) * 0.006;
+      float dx = abs( bx - path );
+      float split = fd.y * 0.45;
+      float branch = path + ( by < split ? 0.0 : 1e3 ) + ( split - by ) * ( uBolt > 0.7 ? 0.6 : -0.6 ) + ( brNoise( vec2( yy * 60.0, seed + 2.0 ) ) - 0.5 ) * 0.02;
+      dx = min( dx, abs( bx - branch ) * 1.6 );
+      float core = smoothstep( 0.0022, 0.0, dx );
+      float glow = exp( - dx * 160.0 );
+      float fade = smoothstep( -0.02, 0.03, by ) * smoothstep( 0.0, 0.03, yy );
+      col += FLASH_COL * ( core * 4.0 + glow * 0.35 ) * min( uFlash, 1.0 ) * fade;
+    }
+  }
+
+  // ---- 4. crepuscular streaks radiating from the eclipse through the haze
+  float a = acos( clamp( cs, -1.0, 1.0 ) );          // angular distance to the sun (rad)
+  float th = atan( dot( d, BR_SUN_V ), dot( d, BR_SUN_U ) );
+  if ( uEnv < 0.5 ) {
+    float rays = smoothstep( 0.4, 0.85, ringNoise( th, 11.0, vec2( t * 0.008, 0.0 ) ) );
+    float rf = exp( - a * 3.0 ) * ( 1.0 - exp( - a * 12.0 ) ) * ( 0.3 + 0.7 * hazeA ) * smoothstep( -0.01, 0.06, h );
+    col *= 1.0 + ( rays - 0.4 ) * 0.5 * rf;
+    col += BR_HAZE_SUN * rays * rf * 0.05;
+  }
+
+  // ---- 5. the hell-sun: black disc, roaring flame corona, halo, anamorphic streak
+  {
+    float x = ( a - SUN_R ) / SUN_R;               // distance beyond the limb in disc radii
+    float u = th / 6.2831853 + 0.5;
+    float roar = 1.0 + 0.1 * sin( t * 2.3 ) + 0.06 * sin( t * 5.1 + 1.3 );
+    vec3 sun = vec3( 0.0 );
+    if ( x > -0.05 && x < 4.0 ) {
+      float xf = max( x, 0.0 );
+      float fl = coronaFlames( u, xf, t );
+      float tongue = smoothstep( 0.0, 0.5, fl - xf * 0.55 );     // tongues reach further where fl is high
+      float inner = exp( - xf * 16.0 );                           // razor-thin white-hot limb
+      sun += CORONA_HOT * inner * ( 0.5 + fl );
+      sun += mix( CORONA_DEEP, CORONA, smoothstep( 0.1, 0.8, tongue ) ) * tongue * ( 1.4 - 0.25 * xf );
+      sun *= roar;
+    }
+    sun += HALO * ( exp( - a / 0.25 ) * 0.6 + exp( - a / 0.09 ) * 1.6 );
+    // anamorphic streak along the great circle through the sun's horizontal tangent
+    float azi = abs( dot( d, BR_SUN_U ) );
+    sun += CORONA * 0.25 * exp( - abs( dot( d, BR_SUN_V ) ) * 170.0 ) * exp( - azi * 3.0 ) * step( 0.0, cs );
+    float cloudVeil = 1.0 - 0.6 * cloud * smoothstep( 0.1, 0.22, h );
+    col += sun * cloudVeil * ( uEnv > 0.5 ? 0.35 : 1.0 );
+    // the black disc (eclipse) with a faint mottled ember surface
+    float disc = smoothstep( SUN_R, SUN_R * 0.985, a );
+    float mott = 0.5;
+    if ( disc > 0.0 ) mott = brFbm3( vec2( dot( d, BR_SUN_U ), dot( d, BR_SUN_V ) ) / SUN_R * 3.0 + vec2( t * 0.03, 0.0 ) );
+    // Slightly negative in the HDR buffer on purpose: cancels the bloom/glare veil that the low-res
+    // bloom smears over the disc, so the eclipse still reads pitch black (the grade clamps at 0).
+    vec3 discCol = DISC * ( 0.6 + mott ) + CORONA_DEEP * 0.04 * pow( a / SUN_R, 8.0 ) - ( uEnv > 0.5 ? vec3( 0.0 ) : vec3( 0.45, 0.3, 0.15 ) );
+    col = mix( col, discCol, disc );
+  }
+
+  // ---- 6. env-map only: fake burning city below the horizon (lava glow + neon specks)
+  if ( uEnv > 0.5 && h < 0.02 ) {
+    float g = clamp( - h, 0.0, 1.0 );
+    vec2 p = d.xz / max( - h, 0.04 );
+    float lava = smoothstep( 0.55, 0.9, brNoise( p * 1.5 ) ) * 2.5;
+    float specks = step( 0.93, brHash12( floor( d.xz * 60.0 ) ) );
+    vec3 neon = mix( vec3( 1.0, 0.05, 0.35 ), vec3( 0.0, 0.8, 1.0 ), step( 0.5, brHash12( floor( d.xz * 60.0 ) + 7.0 ) ) );
+    vec3 city = vec3( 0.03, 0.006, 0.004 ) + FIRE * lava * ( 0.3 + 0.7 * g ) + neon * specks * 3.0 * ( 1.0 - g * 0.6 );
+    col = mix( col, city, smoothstep( 0.02, -0.06, h ) );
+  }
+
+  gl_FragColor = vec4( col, 1.0 );
+  // only active when rendering straight to the canvas (?nopost=1); no-ops in the HDR post path
+  #ifdef TONE_MAPPING
+    gl_FragColor.rgb = max( gl_FragColor.rgb, 0.0 );
+  #endif
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+export function createSky(ctx) {
+  const { scene } = ctx;
+  const uniforms = {
+    uTime: { value: 0 },
+    uFlash: { value: 0 },
+    uFlashDir: { value: new THREE.Vector3(0, 0.5, 1).normalize() },
+    uBolt: { value: 0 },
+    uEnv: { value: 0 },
+    uFogColor: { value: new THREE.Color() },
+    uFogDensity: { value: 0.0005 },
+    uCamPos: { value: new THREE.Vector3() },
+    uVolc: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, -1e4, 0, 0)) },
+  };
+  const material = new THREE.ShaderMaterial({
+    name: 'BR.sky',
+    uniforms,
+    vertexShader,
+    fragmentShader,
+    side: THREE.BackSide,
+    depthTest: true,
+    depthFunc: THREE.LessEqualDepth,
+    depthWrite: false,
+    fog: false,
+  });
+  const geometry = new THREE.BoxGeometry(2, 2, 2);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'BR.skyDome';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1000; // last opaque; transparents (embers, smoke, glass) still blend over it
+  mesh.matrixAutoUpdate = false;
+  // keep the haze anchor (camera position) current for whichever camera renders the dome
+  mesh.onBeforeRender = (renderer, sc, camera) => { uniforms.uCamPos.value.setFromMatrixPosition(camera.matrixWorld); };
+  scene.add(mesh);
+  return { mesh, material, uniforms };
+}
