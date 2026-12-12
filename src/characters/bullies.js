@@ -144,11 +144,9 @@ function buildModel(id, rig, ctx, meta) {
   const tex = C.atlas.texture(Math.min(4, ctx.renderer?.capabilities?.getMaxAnisotropy?.() || 4));
   const materials = makeMaterials(tex, { quality: C.quality, hairColor: meta.colors.hair, ...(res.materialOpts || {}) });
   const fin = finish(C, materials);
-  const st = ctx.params?.shadowtest;
-  if (st) for (const m of fin.meshes) {
-    if (st === 'none') m.castShadow = false;
-    else m.material.shadowSide = st === 'front' ? THREE.FrontSide : st === 'double' ? THREE.DoubleSide : THREE.BackSide;
-  }
+  // debug: ?hidemat=hair,knit hides material families (inspection only)
+  const hm = ctx.params?.hidemat;
+  if (hm) for (const m of fin.meshes) if (String(hm).split(',').some((k) => m.material.name === 'bully-' + k)) m.visible = false;
   return { ...fin, props: res.props || {}, defaultExpr: res.defaultExpr, info: res.info };
 }
 

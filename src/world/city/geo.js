@@ -113,7 +113,7 @@ export class GeoBuilder {
     let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
     const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
     if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
-    // the slope is glazed: draw it as wall (windows) so the wedge reads as a lit glass crown
+    // the slope is glazed: FLOOD kind + a sloped normal = dark mirror with LED floor lines (facade.js)
     const rp = { ...p, k: KIND.FLOOD, col: [0.05, 0.11, 0.17], s: p.s };
     this.roof(pts, rp, [nx, ny, nz]);
   }

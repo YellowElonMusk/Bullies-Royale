@@ -432,7 +432,7 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
         box(x0, x1, lob, H, z0, z1);
         if (H > 120 && rng() < 0.5) {
           const s = 4 + rng() * 4;
-          box(x0 + s, x1 - s, H, H + 10 + rng() * 10, z0 + s, z1 - s, { k: KIND.FLOOD, col: [0.3, 0.75, 1.0].map((v) => v * 0.8) });
+          box(x0 + s, x1 - s, H, H + 10 + rng() * 10, z0 + s, z1 - s, { k: KIND.FLOOD, col: [0.04, 0.26, 0.55] });
         }
       }
       const c = NEON[[1, 4, 0, 7, 2][Math.floor(rng() * 5)]];
@@ -663,6 +663,10 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
   for (let z = AVE.zFrom + 40; z < AVE.zTo - 30; z += 46 + rngS() * 50) {
     const side = rngS() < 0.5 ? -1 : 1;
     out.steam.push({ x: side * (14 + rngS() * 18), y: 0, z, s: 7 + rngS() * 7, seed: rngS() });
+  }
+  // lava-steam plumes boiling off the canal (lit hot from below)
+  for (let z = AVE.zFrom + 80; z < AVE.canalEnd - 20; z += 90 + rngS() * 80) {
+    out.steam.push({ x: (rngS() - 0.5) * 10, y: 0.4, z, s: 9 + rngS() * 7, seed: rngS(), hot: 1 });
   }
   out.buildings.push(street);
 
@@ -915,7 +919,8 @@ function enforce(out) {
   out.screens = out.screens.filter((s) => signClear(s, R));
   out.lanes = out.lanes.filter((l) => laneSamples(l).every(([x, y, z]) => distToDroneCorridor(x, y, z) > R + 4));
   // flames / steam: a billboard of size s rises from (x,y,z) up to ~s; keep the whole column clear
-  const puffClear = (f) => [0, 0.5, 1].every((k) => distToDroneCorridor(f.x, f.y + f.s * k, f.z) - f.s * 0.6 > R);
+  // a puff column rises ~2.1 s above its source (fire.js): check its whole height with a generous radius
+  const puffClear = (f) => [0, 0.5, 1, 1.5, 2.1].every((k) => distToDroneCorridor(f.x, f.y + f.s * k, f.z) - f.s * 0.8 > R);
   out.fires = out.fires.filter(puffClear);
   out.steam = out.steam.filter(puffClear);
 }

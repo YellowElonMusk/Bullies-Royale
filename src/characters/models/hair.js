@@ -136,7 +136,10 @@ export function blobCap(info, o = {}) {
     const mask = smooth(edge - feather, edge + feather * 0.3, lat);
     const tSkin = rayHit(info.sdf, C[0], C[1], C[2], d[0], d[1], d[2], -0.0025, 0.4);
     const tHair = mask > 0 ? rayHit(hairSDF, C[0], C[1], C[2], d[0], d[1], d[2], 0, 0.42) : tSkin;
-    let t = lerp(tSkin, tHair, mask);
+    // away from the hairline the (hidden) cap is pulled well inside the head, so its chords can never poke
+    // through concave skin (eye sockets / nose sides) when the face was wrapped from a different centre
+    const tIn = lerp(tSkin * 0.6, tSkin, smooth(edge - feather - 0.22, edge - feather, lat));
+    let t = lerp(tIn, tHair, mask);
     if (o.ridge) t += o.ridge(d, mask) * mask;
     return [C[0] + d[0] * t, C[1] + d[1] * t, C[2] + d[2] * t];
   }, { wrapU: true, vs });

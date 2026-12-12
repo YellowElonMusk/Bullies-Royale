@@ -299,6 +299,10 @@ void main() {
   vec3 e = vCol.rgb * I * ( t.g * 0.55 + t.r * 0.8 ) + vec3( t.r ) * 0.5 * I;
   e *= on;
   e += vCol2 * I * t.b * 0.9 * on2;
+  // far away the thin tubes average away in the mips: keep the sign's light as a soft coloured patch
+  vec2 fwL = fwidth( vLocal );
+  float far = smoothstep( 0.04, 0.25, max( fwL.x, fwL.y ) );
+  e += vCol.rgb * I * 0.22 * far * on;
   vec3 board = vec3( 0.014, 0.011, 0.013 );
   gl_FragColor = vec4( board + e, 1.0 );
   #include <tonemapping_fragment>

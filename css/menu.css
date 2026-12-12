@@ -386,15 +386,15 @@
 .br-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; flex: none; }
 .br-card {
   --cut: 8px; position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px;
-  height: clamp(50px, 14vh, 58px); padding: 6px 6px 6px 10px; text-align: left; overflow: hidden;
+  height: clamp(52px, 14.6vh, 60px); padding: 6px 6px 5px 10px; text-align: left; overflow: hidden;
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
   background: linear-gradient(165deg, color-mix(in srgb, var(--team) 26%, transparent), rgba(12, 3, 7, .7) 70%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 -3px 0 var(--team);
   transition: transform .18s var(--ease-out), box-shadow .18s ease, background .18s ease;
 }
 @supports not (background: color-mix(in srgb, red 20%, transparent)) { .br-card { background: linear-gradient(165deg, rgba(80, 30, 40, .55), rgba(12, 3, 7, .7) 70%); } }
-.br-card-flag { position: absolute; top: 6px; right: 7px; }
-.br-card-flag .br-flag { width: 18px; height: 12px; }
+.br-card-flag { margin-bottom: auto; } /* flag on top, name + role pinned to the bottom: long names never run under it */
+.br-card-flag .br-flag { width: 16px; height: 11px; }
 .br-card-name { font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: clamp(16px, 4.6vh, 19px); letter-spacing: .04em; line-height: 1; color: var(--ink); white-space: nowrap; }
 .br-card-role { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .br-card.is-sel { transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px var(--mag), inset 0 -3px 0 var(--team), 0 0 0 0 transparent; background: linear-gradient(165deg, color-mix(in srgb, var(--team) 45%, transparent), rgba(30, 4, 14, .8) 75%); }
@@ -549,6 +549,9 @@
   .br-match-head span { display: none; }
   .br-team b { font-size: 17px; }
   .br-card-name { font-size: 15px; }
+  .br-card-role { display: none; } /* the dossier below carries the full archetype */
+  .br-card { justify-content: flex-end; padding-bottom: 8px; }
+  .br-dos-names p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
   .br-card { padding-left: 9px; }
   .br-cards { gap: 5px; }
   .br-panel { width: clamp(330px, 51vw, 432px); }

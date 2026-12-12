@@ -85,7 +85,8 @@ void main() {
   }
   if (steam.length) {
     const PER = 4;
-    const geo = billboardGeo(THREE, steam, PER, (s, k) => [s.x, s.y, s.z, s.s + k * 0.001]);
+    // aSrc.w = size (+0.5 marks a hot lava plume: size is never fractional otherwise)
+    const geo = billboardGeo(THREE, steam, PER, (s, k) => [s.x, s.y, s.z, Math.floor(s.s) + (s.hot ? 0.5 : 0) + k * 0.001]);
     const ph = new Float32Array(steam.length * PER);
     steam.forEach((s, i) => { for (let k = 0; k < PER; k++) ph[i * PER + k] = s.seed + k / PER; });
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(ph, 1));
@@ -97,9 +98,10 @@ void main() {
 #include <fog_pars_vertex>
 uniform float uTime;
 attribute vec4 aSrc; attribute float aSeed;
-varying vec2 vUv; varying float vLife; varying float vSeed;
+varying vec2 vUv; varying float vLife; varying float vSeed; varying float vHot;
 void main() {
   vUv = uv; vSeed = aSeed;
+  vHot = step( 0.25, fract( aSrc.w ) );
   float life = fract( uTime * 0.09 + aSeed );
   vLife = life;
   float s = aSrc.w * ( 0.35 + 1.1 * life );
@@ -117,15 +119,17 @@ void main() {
 #include <fog_pars_fragment>
 ${CITY_GLSL}
 uniform float uTime;
-varying vec2 vUv; varying float vLife; varying float vSeed;
+varying vec2 vUv; varying float vLife; varying float vSeed; varying float vHot;
 void main() {
   vec2 p = vUv - 0.5;
   float r = length( p );
   float n = cFbm( p * 3.0 + vec2( vSeed * 17.0, - uTime * 0.2 ) );
   float a = smoothstep( 0.5, 0.1, r + ( n - 0.5 ) * 0.35 );
-  a *= smoothstep( 0.0, 0.15, vLife ) * ( 1.0 - smoothstep( 0.55, 1.0, vLife ) ) * 0.22;
-  // lit from below by lava / sodium, cooler toward the top of the puff
-  vec3 c = mix( vec3( 0.55, 0.2, 0.1 ), vec3( 0.22, 0.12, 0.16 ), vUv.y );
+  a *= smoothstep( 0.0, 0.15, vLife ) * ( 1.0 - smoothstep( 0.55, 1.0, vLife ) ) * mix( 0.32, 0.42, vHot );
+  // lit from below by lava / sodium (young puffs hottest), cooler and dimmer toward the top
+  float heat = ( 1.0 - vLife ) * ( 1.0 - 0.6 * vUv.y );
+  vec3 c = mix( vec3( 0.2, 0.12, 0.15 ), vec3( 0.9, 0.36, 0.14 ), heat );
+  c = mix( c, c * vec3( 2.6, 1.6, 1.1 ), vHot * heat );
   gl_FragColor = vec4( c, a );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

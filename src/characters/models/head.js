@@ -59,21 +59,23 @@ export const HEAD_DEFAULT = {
  */
 export const HEAD_HERO = {
   k: 0.012,
-  center: [0, 0.06, 0.03],
-  // rays toward the upper face start further forward (eye sockets / nose sides less oblique); jaw/neck rays don't
-  centerShift: [0, 0.006, 0.022],
+  // projection centre well forward so rays meet the eye sockets / nose sides squarely; rays toward the jaw, neck
+  // and back of the skull start from further back (centerShift) so the under-jaw doesn't fold over
+  center: [0, 0.054, 0.05],
+  centerShift: [0, 0.006, -0.02],
+  hairCenter: [0, 0.06, 0.03],
   cranium: [0, 0.094, -0.014, 0.076, 0.096, 0.1],
   forehead: [0, 0.108, 0.024, 0.067, 0.064, 0.072],
   jaw: [0, 0.0, 0.03, 0.05, 0.044, 0.058], // soft face mass (cheeks/mouth region); bones below give the shape
   gonion: [0.054, -0.03, -0.02, 0.015, 0.019, 0.02],
   mandible: [0.015, -0.047, 0.066, 0.054, -0.032, -0.018, 0.013, 0.015],
   ramus: [0.056, -0.03, -0.02, 0.062, 0.025, -0.014, 0.014, 0.013],
-  zygo: [0.04, 0.054, 0.058, 0.064, 0.05, 0.01, 0.0075, 0.008],
+  zygo: [0.042, 0.058, 0.055, 0.066, 0.052, 0.008, 0.006, 0.0065],
   chin: [0, -0.046, 0.071, 0.023, 0.018, 0.018],
-  cheek: [0.045, 0.036, 0.047, 0.016, 0.012, 0.017],
+  cheek: [0.046, 0.038, 0.046, 0.013, 0.01, 0.014],
   hollow: null,
   muzzle: [0, 0.006, 0.064, 0.029, 0.026, 0.027],
-  brow: { y: 0.084, z: 0.088, halfW: 0.044, r: 0.014, drop: 0.004 },
+  brow: { y: 0.085, z: 0.086, halfW: 0.044, r: 0.0125, drop: 0.004 },
   nose: { top: [0, 0.08, 0.092], tip: [0, 0.037, 0.114], rTop: 0.0072, rTip: 0.0108, wing: [0.0122, 0.032, 0.099], rWing: 0.0082, k: 0.011 },
   eye: { c: [0.032, 0.062, 0.076], r: 0.0118, socket: [0.0155, 0.0115, 0.0095], tilt: 0.03, iris: 0.5 },
   mouth: { y: 0.004, w: 0.048, lip: 0.0034, lipLow: 0.0046, depth: 0.0018 },
@@ -246,7 +248,7 @@ export function buildHead(opts) {
   const CS = h.centerShift || [0, 0, 0];
   const headRef = grid(rows, cols, (u, v) => {
     const d = dirOf(u, v);
-    const w = smooth(-0.3, 0.1, v * Math.PI - Math.PI / 2) * Math.pow(Math.max(0, d[2] / Math.max(1e-6, Math.hypot(d[0], d[2]))), 2);
+    const w = 1 - smooth(-0.36, -0.02, v * Math.PI - Math.PI / 2) * Math.pow(Math.max(0, d[2] / Math.max(1e-6, Math.hypot(d[0], d[2]))), 2);
     const o0 = C[0] + CS[0] * w, o1 = C[1] + CS[1] * w, o2 = C[2] + CS[2] * w;
     const t = rayHit(sdf, o0, o1, o2, d[0], d[1], d[2]);
     return [o0 + d[0] * t, o1 + d[1] * t, o2 + d[2] * t];
@@ -453,7 +455,8 @@ export function buildHead(opts) {
     out.eye.push({ s: base, morphs, part: 'teeth', color: (p, u) => (Math.abs(Math.sin(u * Math.PI * 7)) < 0.12 ? 0xb8ad98 : col.teeth) });
   }
 
-  out.info = { h, sdf, s, HP, C, toRig, toRigN, toRef, frontZ, expr, rayHit: (o, d, off, tMax) => rayHit(sdf, o[0], o[1], o[2], d[0], d[1], d[2], off, tMax) };
+  // hair / accessories cast rays from their own (further back) centre so hairlines read the same on every preset
+  out.info = { h, sdf, s, HP, C: h.hairCenter || C, toRig, toRigN, toRef, frontZ, expr, rayHit: (o, d, off, tMax) => rayHit(sdf, o[0], o[1], o[2], d[0], d[1], d[2], off, tMax) };
   return out;
 }
 

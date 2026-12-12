@@ -109,6 +109,18 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
     float piers = 0.6 + 0.4 * smoothstep( 0.2, 0.3, abs( fract( vFac.x / 2.4 ) - 0.5 ) );
     emit = vCol * ( 0.22 + 0.9 * g ) * piers;
     albedo = vec3( 0.1, 0.09, 0.085 ); rough = 0.6;
+    float ny = normalize( vWNrm ).y;
+    if ( ny >= 0.9 ) {
+      // flat cap of a floodlit tier (its uv is world xz, not the local uplight height)
+      emit = vCol * 0.1; albedo = vec3( 0.05, 0.045, 0.045 ); rough = 0.7;
+    } else if ( ny > 0.15 ) {
+      // slanted glass top: a dark mirror with thin LED floor lines (the sky / neighbours reflect in it)
+      float fy = vWPos.y / 3.9, wy = max( fwidth( fy ), 1e-3 );
+      float line = 1.0 - smoothstep( 0.03, 0.03 + wy * 1.5, 0.5 - abs( fract( fy ) - 0.5 ) );
+      line = mix( line, 0.06, smoothstep( 0.3, 0.8, wy ) );
+      emit = vCol * 2.2 * line * ( 0.5 + 0.5 * step( 0.4, cH12( vec2( floor( vWPos.y / 3.9 ), seed * 9.0 ) ) ) );
+      albedo = vec3( 0.015, 0.017, 0.02 ); rough = 0.1; metal = 0.75; glassAmt = 1.0;
+    }
   } else if ( kind == 1 ) {
     // roof: tar / gravel, wet patches, sparse skylights + a helipad ring on some
     float n = cNoise( vFac * 0.35 + seed * 40.0 );
@@ -197,7 +209,7 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
     // Pixel-adaptive: lit / dark is decided per block of 2^lx rooms x 2^ly floors, the block size tracking
     // the pixel footprint (~2.5 px per block), with neighbouring levels cross-faded (no popping). Far
     // facades keep the fine lit / dark grain of a real night skyline instead of a flat grey average.
-    float floorP = clamp( litP + ( cH12( vec2( id.y * 0.73 + 1.0, seed * 41.0 ) ) - 0.5 ) * 1.1, 0.0, 1.0 );
+    float floorP = clamp( litP + ( cH12( vec2( id.y * 0.73 + 1.0, seed * 41.0 ) ) - 0.5 ) * 1.5, 0.0, 1.0 );
     vec2 lv = clamp( log2( max( fw * 2.5, vec2( 1.0 ) ) ), vec2( 0.0 ), vec2( 5.0 ) );
     vec2 l0 = floor( lv ), lf = lv - l0;
     float occ[ 4 ];
@@ -206,7 +218,9 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
       vec2 l = l0 + vec2( float( k & 1 ), float( k >> 1 ) );
       vec2 b = floor( id / exp2( l ) );
       if ( k == 0 ) b00 = b + l * 31.7;
-      float P = l.y < 0.5 ? floorP : clamp( litP + ( cH12( vec2( b.y * 0.91 + l.y * 3.1, seed * 43.0 ) ) - 0.5 ) * 1.1, 0.0, 1.0 );
+      float P = l.y < 0.5 ? floorP : clamp( litP + ( cH12( vec2( b.y * 0.91 + l.y * 3.1, seed * 43.0 ) ) - 0.5 ) * 1.5, 0.0, 1.0 );
+      // far away fewer, warmer points read better than a dense grey grain (refs/wide: dark towers, gold dots)
+      P *= 1.0 - 0.07 * ( l.x + l.y );
       float h = ( l.x + l.y < 0.5 ) ? hr : cH12( b + seed * 23.9 + l * vec2( 7.1, 3.7 ) );
       float o = step( h, P );
       if ( l.y < 0.5 ) o = band ? 1.0 : dead ? 0.0 : o;
@@ -221,7 +235,7 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
     if ( hfl < 0.012 && lodX < 0.5 ) lit *= step( 0.35, cNoise( vec2( uTime * 9.0, hfl * 300.0 ) ) );
 
     float ht = cH12( vec2( floor( id.x / roomW ), id.y ) * 1.37 + seed * 11.0 );
-    vec3 tintAvg = style == 1 ? vec3( 0.95, 0.78, 0.62 ) : style == 2 ? vec3( 1.0, 0.42, 0.12 ) : style == 3 ? vec3( 0.95, 0.6, 0.55 ) : vec3( 1.0, 0.68, 0.4 );
+    vec3 tintAvg = style == 1 ? vec3( 1.0, 0.76, 0.5 ) : style == 2 ? vec3( 1.0, 0.42, 0.12 ) : style == 3 ? vec3( 1.0, 0.6, 0.42 ) : vec3( 1.0, 0.64, 0.32 );
     // blocks keep their own tint / brightness (warm offices, some cool LED floors), slightly pulled to the mean
     float bh = cH12( b00 * 1.37 + seed * 11.0 );
     vec3 tint = blocky ? mix( brTint( bh, store ? 3 : style ), tintAvg, 0.3 ) : brTint( ht, store ? 3 : style );
