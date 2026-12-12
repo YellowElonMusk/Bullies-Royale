@@ -4,13 +4,13 @@
 //
 // world-taste rules (ART_BIBLE §9): post is tone mapping, bloom on real light sources, fog and a gentle grade
 // only — no film grain, no chromatic aberration, no vignette, no black crush. The grade does three small things:
-//   1. shadow desaturation: dark pixels lose some chroma, so the murk stops reading as "everything red" while
-//      neon, lava and the corona (bright) keep full saturation,
+//   1. shadow desaturation: dark and low-mid pixels (murk, haze) lose some chroma, so they stop reading as
+//      "everything red", while neon, lava and the corona (bright) keep full saturation,
 //   2. split toning: violet-teal tint in the shadows, a touch of warmth in the highlights,
 //   3. lift: blacks sit on a warm violet near-black, never pure black.
 // The ±0.5/255 ordered dither at the end is not grain: it is invisible and only stops 8-bit banding in the
 // dark sky gradients.
-import { Vector2, Vector3, Color } from 'three';
+import { Vector3, Color } from 'three';
 
 export const GradeShader = {
   name: 'BR.GradeShader',
@@ -24,8 +24,7 @@ export const GradeShader = {
     toneMappingExposure: { value: 1.0 },
     uBloomMix: { value: 1.0 },
     uBloomTint: { value: new Color(1.0, 0.94, 0.9) },
-    uRes: { value: new Vector2(852, 393) },
-    uShadowDesat: { value: 0.3 }, // chroma removed at the darkest end (0 = none)
+    uShadowDesat: { value: 0.35 }, // chroma removed at the darkest end, fading out by mid-grey (0 = none)
     uShadowTint: { value: new Vector3(-0.004, 0.002, 0.012) }, // added in the shadows (display space)
     uHighTint: { value: new Vector3(1.02, 0.995, 0.97) }, // multiplied in the highlights
     uLift: { value: new Vector3(0.016, 0.011, 0.02) }, // display-space black level (warm violet)
@@ -45,7 +44,6 @@ uniform float uShafts;
 uniform vec3 uShaftTint;
 uniform float uBloomMix;
 uniform vec3 uBloomTint;
-uniform vec2 uRes;
 uniform float uShadowDesat;
 uniform vec3 uShadowTint;
 uniform vec3 uHighTint;
@@ -80,7 +78,7 @@ void main() {
   // ---- gentle display-space grade
   vec3 ungraded = col;
   float l = dot( col, vec3( 0.2126, 0.7152, 0.0722 ) );
-  col = mix( vec3( l ), col, 1.0 - uShadowDesat * ( 1.0 - smoothstep( 0.02, 0.2, l ) ) );
+  col = mix( vec3( l ), col, 1.0 - uShadowDesat * ( 1.0 - smoothstep( 0.02, 0.32, l ) ) );
   col += uShadowTint * ( 1.0 - smoothstep( 0.0, 0.4, l ) );
   col *= mix( vec3( 1.0 ), uHighTint, smoothstep( 0.55, 1.0, l ) );
   col = clamp( col, 0.0, 1.0 );

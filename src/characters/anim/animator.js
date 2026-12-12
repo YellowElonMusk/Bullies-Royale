@@ -61,6 +61,7 @@ export class Animator {
     this.out = new PoseBuffer(); this.base = new PoseBuffer(); this.snap = new PoseBuffer();
     this.fadeT = 1; this.fadeDur = 0;
     this.track = null; this.time = 0; // keyframe source (null = locomotion)
+    this.extTime = false; // true: the director drives this.time (paired moves stay frame-locked across fighters)
     // sampled per-frame channels
     this.legW = 1; this.groundW = 0; this.lookW = 1;
     this.hand = { L: { a: null, b: null, u: 0, w: 0 }, R: { a: null, b: null, u: 0, w: 0 } };
@@ -138,7 +139,7 @@ export class Animator {
   /** Build the FK pose for this frame and apply it to the rig. */
   pose(dt, t) {
     this.t = t;
-    if (this.track) { this.time += dt; this.sampleTrack(this.base); }
+    if (this.track) { if (!this.extTime) this.time += dt; this.sampleTrack(this.base); }
     else this.sampleLoco(this.base, t);
     const out = this.out;
     if (this.fadeT < this.fadeDur) {

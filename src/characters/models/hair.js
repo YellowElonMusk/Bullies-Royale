@@ -15,12 +15,14 @@ export function surf(info, phi, lat, offset = 0) {
 }
 
 export function refToRig(info, s) {
-  const pos = new Float32Array(s.pos.length);
+  const pos = new Float32Array(s.pos.length), nor = new Float32Array(s.nor.length);
   for (let k = 0; k < s.n; k++) {
     const r = info.toRig([s.pos[k * 3], s.pos[k * 3 + 1], s.pos[k * 3 + 2]]);
     pos[k * 3] = r[0]; pos[k * 3 + 1] = r[1]; pos[k * 3 + 2] = r[2];
+    const q = info.toRigN ? info.toRigN([s.nor[k * 3], s.nor[k * 3 + 1], s.nor[k * 3 + 2]]) : [s.nor[k * 3], s.nor[k * 3 + 1], s.nor[k * 3 + 2]];
+    nor[k * 3] = q[0]; nor[k * 3 + 1] = q[1]; nor[k * 3 + 2] = q[2];
   }
-  return { ...s, pos, nor: Float32Array.from(s.nor) };
+  return { ...s, pos, nor };
 }
 
 /** Default male hairline: latitude (from the projection centre) of the hair edge vs |longitude|. */

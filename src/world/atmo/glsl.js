@@ -37,10 +37,10 @@ export const FOG_COLOR = new THREE.Color(0.075, 0.044, 0.058);
 export const HAZE = {
   gain: 1.0, // multiplier applied to scene.fog.color
   coolMul: new THREE.Vector3(0.72, 0.9, 1.3), // away from the eclipse the haze turns indigo-violet
-  warm: new THREE.Color(0.13, 0.045, 0.016), // broad warming of the whole sun-facing hemisphere
+  warm: new THREE.Color(0.13, 0.052, 0.026), // broad warming of the whole sun-facing hemisphere
   sun: new THREE.Color(1.0, 0.34, 0.09), // in-scatter toward the hell-sun
   sunCore: new THREE.Color(1.0, 0.6, 0.28).multiplyScalar(1.6), // tight forward lobe around the eclipse
-  lava: new THREE.Color(0.16, 0.042, 0.014), // lava underglow of the street haze
+  lava: new THREE.Color(0.16, 0.048, 0.02), // lava underglow of the street haze
   lavaFalloff: 1 / 140,
   neon: new THREE.Color(0.07, 0.018, 0.1), // magenta-violet neon glow band at sign height (cool counterweight)
   neonFalloff: 1 / 480,

@@ -70,8 +70,8 @@ export function createPost(ctx) {
 
   // God rays from the eclipse: low-res radial blur of the HDR scene around the sun (see shafts.js).
   let shafts = null;
-  if (bloom && !params.noshafts) {
-    shafts = new LightShafts(SUN_DIR, { scale: quality.name === 'low' ? 0.18 : 0.25 });
+  if (bloom && !params.noshafts && quality.name !== 'low') { // low tier: skip (2 passes saved)
+    shafts = new LightShafts(SUN_DIR, { scale: 0.25 });
     const shaftPass = new Pass();
     shaftPass.needsSwap = false;
     shaftPass.render = (r, writeBuffer, readBuffer) => {
@@ -107,7 +107,6 @@ export function createPost(ctx) {
   function setSize(w, h, dpr) {
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
-    U.uRes.value.set(w * dpr, h * dpr);
   }
   setSize(size.x, size.y, pr);
 

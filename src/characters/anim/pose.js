@@ -19,6 +19,12 @@
 //   l / lL / lR    : leg  [dx, dy, dz, bend, kx, ky, kz]  — thigh direction in hips space (x = outward), knee flex
 //                    (>= 0) and the direction the knee points.
 //   f / fL / fR    : foot Euler (mirrored; x > 0 points the toes down)
+//   turn   rotate the WHOLE pose about the vertical axis (radians, applied last, hips offset included). Lets a lift or
+//          a lying pose be authored in a convenient frame; the director re-roots the fighter with def.endTurn so the
+//          standard lying pose continues seamlessly after the move.
+//   aRoot / lRoot  : true -> arm / leg directions and hints above are given in ROOT space ([out, up, fwd] of the
+//                    character's root, still mirrored for the right side) instead of chest / hips space. Use for
+//                    lifts, flips and lying poses where the torso is rotated and "reach forward" means the world.
 //
 // Limb directions are far easier to author and to read back than chained Euler angles, and they cannot produce a
 // backwards elbow or an inverted knee: bends are always about the joint's own hinge axis with the right sign.
@@ -58,6 +64,8 @@ export function bodyQuat(q, b) {
   return q.setFromRotationMatrix(_m);
 }
 
+const _d = new THREE.Vector3(), _h = new THREE.Vector3();
+const _qa = new THREE.Quaternion(), _qc = new THREE.Quaternion();
 const ARM_DEF = [0.2, -1, 0.04, 0.25, 0, 0, 1];
 const LEG_DEF = [0.05, -1, 0.0, 0.05, 0.12, 0, 1];
 
@@ -85,16 +93,28 @@ export function buildPose(spec, dims, out = new PoseBuffer()) {
   for (const side of ['L', 'R']) {
     const m = side === 'R' ? -1 : 1;
     const a = s['a' + side] || s.a || ARM_DEF;
-    aimQuat(q['upperArm' + side], a[0] * m, a[1], a[2], (a[4] ?? 0) * m, a[5] ?? 0, a[6] ?? 1);
+    _d.set(a[0] * m, a[1], a[2]); _h.set((a[4] ?? 0) * m, a[5] ?? 0, a[6] ?? 1);
+    if (s.aRoot) { // root space -> clavicle (parent of the upper arm) space
+      _qa.copy(q.hips).multiply(q.spine).multiply(q.chest).multiply(q['clavicle' + side]).invert();
+      _d.applyQuaternion(_qa); _h.applyQuaternion(_qa);
+    }
+    aimQuat(q['upperArm' + side], _d.x, _d.y, _d.z, _h.x, _h.y, _h.z);
     q['foreArm' + side].setFromAxisAngle(_x.set(1, 0, 0), -(a[3] || 0)); // elbow flex: x < 0
     euler(q['hand' + side], s['h' + side] || s.h, side === 'R');
     const l = s['l' + side] || s.l || LEG_DEF;
-    aimQuat(q['thigh' + side], l[0] * m, l[1], l[2], (l[4] ?? 0.12) * m, l[5] ?? 0, l[6] ?? 1);
+    _d.set(l[0] * m, l[1], l[2]); _h.set((l[4] ?? 0.12) * m, l[5] ?? 0, l[6] ?? 1);
+    if (s.lRoot) { _qc.copy(q.hips).invert(); _d.applyQuaternion(_qc); _h.applyQuaternion(_qc); }
+    aimQuat(q['thigh' + side], _d.x, _d.y, _d.z, _h.x, _h.y, _h.z);
     q['shin' + side].setFromAxisAngle(_x.set(1, 0, 0), Math.max(0, l[3] || 0)); // knee flex: x > 0
     euler(q['foot' + side], s['f' + side] || s.f, side === 'R');
   }
   const y = s.hy !== undefined ? s.hy - dims.hipsY : (s.y || 0);
   out.hipsOffset.set(s.ox || 0, y, s.oz || 0);
+  if (s.turn) {
+    _qa.setFromAxisAngle(_h.set(0, 1, 0), s.turn);
+    q.hips.premultiply(_qa);
+    out.hipsOffset.applyQuaternion(_qa);
+  }
   return out;
 }
 

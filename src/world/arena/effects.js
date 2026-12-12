@@ -5,13 +5,13 @@
 import * as THREE from 'three';
 
 const NOISE_GLSL = /* glsl */ `
-float brHash12( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
-float brNoise( vec2 p ) {
+float arHash12( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
+float arNoise( vec2 p ) {
   vec2 i = floor( p ), f = fract( p );
   vec2 u = f * f * ( 3.0 - 2.0 * f );
-  return mix( mix( brHash12( i ), brHash12( i + vec2( 1.0, 0.0 ) ), u.x ), mix( brHash12( i + vec2( 0.0, 1.0 ) ), brHash12( i + vec2( 1.0, 1.0 ) ), u.x ), u.y );
+  return mix( mix( arHash12( i ), arHash12( i + vec2( 1.0, 0.0 ) ), u.x ), mix( arHash12( i + vec2( 0.0, 1.0 ) ), arHash12( i + vec2( 1.0, 1.0 ) ), u.x ), u.y );
 }
-float brFbm( vec2 p ) { float a = 0.5, s = 0.0; for ( int i = 0; i < 4; i++ ) { s += a * brNoise( p ); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+float arFbm( vec2 p ) { float a = 0.5, s = 0.0; for ( int i = 0; i < 4; i++ ) { s += a * arNoise( p ); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
 `;
 
 function fogUniforms() {
@@ -226,23 +226,37 @@ export function createFlames(items) {
       ${NOISE_GLSL}
       void main() {
         float y = vUv.y, x = vUv.x;
-        float speed = vJet > -0.5 ? 5.5 : 2.4;
-        vec2 q = vec2( x * 3.0 + vSeed * 7.0, y * 2.2 - uTime * speed + vSeed * 3.0 );
-        float n = brFbm( q );
-        float n2 = brNoise( vec2( x * 6.0 - vSeed, y * 5.0 - uTime * speed * 1.7 ) );
-        // teardrop silhouette, wobbling with noise; widest near the bottom
-        float wob = ( n - 0.5 ) * 0.35 * y;
-        float width = 0.5 * pow( max( 0.0, 1.0 - y ), 0.75 ) * ( 0.65 + 0.5 * smoothstep( 0.0, 0.18, y ) );
-        float d = abs( x + wob ) / max( 0.001, width );
-        float body = 1.0 - smoothstep( 0.35, 1.0, d );
-        float heat = body * ( 1.15 - y * 1.05 ) + ( n2 - 0.5 ) * 0.5 * y;
-        heat *= smoothstep( 0.0, 0.06, y ) * ( 1.0 - smoothstep( 0.72, 1.0, y + ( n - 0.5 ) * 0.4 ) );
+        bool jet = vJet > -0.5;
+        float speed = jet ? 7.5 : 2.4;
+        vec2 q = vec2( x * 3.0 + vSeed * 7.0, y * ( jet ? 3.4 : 2.2 ) - uTime * speed + vSeed * 3.0 );
+        float n = arFbm( q );
+        float n2 = arNoise( vec2( x * 7.0 - vSeed, y * 6.0 - uTime * speed * 1.6 ) );
+        float heat;
+        if ( jet ) {
+          // pyro jet: narrow hot nozzle column that widens and billows into turbulent puffs at the top
+          float wob = ( n - 0.5 ) * 0.45 * y * y;
+          float width = ( mix( 0.13, 0.3, y ) + 0.2 * smoothstep( 0.5, 0.92, y ) ) * ( 0.75 + 0.5 * n );
+          float d = abs( x + wob ) / max( 0.001, width );
+          float body = 1.0 - smoothstep( 0.2, 1.0, d );
+          heat = body * ( 1.1 - y * 0.45 ) + ( n2 - 0.5 ) * 0.55 * y;
+          heat *= smoothstep( 0.0, 0.03, y ) * ( 1.0 - smoothstep( 0.7, 1.0, y + ( n - 0.5 ) * 0.5 ) );
+          // the envelope fades the top first (fuel cut) so the column collapses downward
+          heat *= mix( 1.0, smoothstep( 1.0, 0.4, y ), 1.0 - vEnv );
+        } else {
+          // brazier: teardrop silhouette, wobbling with noise; widest near the bottom
+          float wob = ( n - 0.5 ) * 0.35 * y;
+          float width = 0.5 * pow( max( 0.0, 1.0 - y ), 0.75 ) * ( 0.65 + 0.5 * smoothstep( 0.0, 0.18, y ) );
+          float d = abs( x + wob ) / max( 0.001, width );
+          float body = 1.0 - smoothstep( 0.35, 1.0, d );
+          heat = body * ( 1.15 - y * 1.05 ) + ( n2 - 0.5 ) * 0.5 * y;
+          heat *= smoothstep( 0.0, 0.06, y ) * ( 1.0 - smoothstep( 0.72, 1.0, y + ( n - 0.5 ) * 0.4 ) );
+        }
         heat = clamp( heat, 0.0, 1.0 );
-        // black-body-ish ramp: deep red -> orange -> yellow -> white core
-        vec3 col = mix( vec3( 0.5, 0.04, 0.0 ), vec3( 1.0, 0.32, 0.03 ), smoothstep( 0.05, 0.4, heat ) );
-        col = mix( col, vec3( 1.0, 0.72, 0.25 ), smoothstep( 0.4, 0.75, heat ) );
-        col = mix( col, vec3( 1.0, 0.95, 0.8 ), smoothstep( 0.8, 1.0, heat ) );
-        float I = heat * heat * ( vJet > -0.5 ? 9.0 : 5.0 ) * uGain;
+        // black-body-ish ramp: smoky deep red -> orange -> yellow; only the brazier core goes near-white
+        vec3 col = mix( vec3( 0.35, 0.03, 0.0 ), vec3( 1.0, 0.3, 0.03 ), smoothstep( 0.05, 0.4, heat ) );
+        col = mix( col, vec3( 1.0, 0.62, 0.16 ), smoothstep( 0.4, 0.78, heat ) );
+        col = mix( col, jet ? vec3( 1.0, 0.8, 0.42 ) : vec3( 1.0, 0.92, 0.75 ), smoothstep( 0.82, 1.0, heat ) );
+        float I = heat * heat * ( jet ? 4.2 : 5.0 ) * uGain;
         gl_FragColor = vec4( col * I, 1.0 );
         #include <fog_fragment>
       }`,
@@ -305,7 +319,7 @@ export function createSteam(vents, puffs = 7) {
       ${NOISE_GLSL}
       void main() {
         float r = length( vUv );
-        float n = brFbm( vUv * 1.6 + vec2( vSeed, vSeed * 0.7 + vAge * 1.5 ) );
+        float n = arFbm( vUv * 1.6 + vec2( vSeed, vSeed * 0.7 + vAge * 1.5 ) );
         float a = smoothstep( 1.0, 0.2, r + ( n - 0.5 ) * 0.6 );
         a *= smoothstep( 0.0, 0.12, vAge ) * pow( 1.0 - vAge, 1.6 ) * 0.42;
         // lit from below by the deck lights / braziers: warmer at the bottom of each puff

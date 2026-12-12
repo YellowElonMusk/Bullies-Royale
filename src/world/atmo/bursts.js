@@ -26,9 +26,10 @@ void main() {
   float px = aTime.z * uScale / max( - mv.z, 0.05 );
   float a = 1.0;
   if ( px < 1.5 ) { a = px / 1.5; px = 1.5; }
-  gl_PointSize = min( px, 24.0 );
-  vec3 hot = vec3( 1.0, 0.86, 0.55 ) * 14.0, cool = vec3( 1.0, 0.22, 0.02 ) * 3.0;
+  gl_PointSize = min( px, 64.0 );
+  vec3 hot = vec3( 1.0, 0.86, 0.55 ) * 16.0, cool = vec3( 1.0, 0.22, 0.02 ) * 3.0;
   vColor = mix( hot, cool, smoothstep( 0.0, 0.7, x ) ) * ( 1.0 - x * x ) * a;
+  if ( aTime.z > 0.2 ) vColor = vec3( 1.0, 0.7, 0.45 ) * 2.2 * ( 1.0 - x ) * ( 1.0 - x );   // hit flash: soft, short
 }`;
 
 const sparkFS = /* glsl */ `
@@ -77,7 +78,7 @@ varying float vA;
 varying vec2 vQ;
 void main() {
   vec4 tx = texture2D( uMap, vUv );
-  float a = tx.r * vA * 0.55 * smoothstep( 0.5, 0.3, length( vQ ) );
+  float a = tx.r * vA * 0.7 * smoothstep( 0.5, 0.3, length( vQ ) );
   if ( a < 0.004 ) discard;
   gl_FragColor = vec4( mix( vec3( 0.10, 0.06, 0.045 ), vec3( 0.34, 0.21, 0.15 ), tx.g ), a );
   #include <tonemapping_fragment>
@@ -152,7 +153,14 @@ export function createBursts(ctx, { atlas }) {
       const sp = (slam ? 3.5 : 2.5) + rng() * (slam ? 6.5 : 5.0) * str;
       sPos[j * 3] = x + (rng() - 0.5) * 0.2; sPos[j * 3 + 1] = y + (rng() - 0.5) * 0.2; sPos[j * 3 + 2] = z + (rng() - 0.5) * 0.2;
       sVel[j * 3] = Math.cos(az) * Math.cos(el) * sp; sVel[j * 3 + 1] = Math.sin(el) * sp; sVel[j * 3 + 2] = Math.sin(az) * Math.cos(el) * sp;
-      sTime[j * 3] = now; sTime[j * 3 + 1] = 0.3 + rng() * (slam ? 0.9 : 0.6); sTime[j * 3 + 2] = 0.025 + rng() * 0.035;
+      sTime[j * 3] = now; sTime[j * 3 + 1] = 0.3 + rng() * (slam ? 0.9 : 0.6); sTime[j * 3 + 2] = 0.03 + rng() * 0.045;
+    }
+    if (!slam) {
+      // one short soft flash sprite at the contact point (sizes > 0.2 m are flagged as flashes in the shader)
+      const j = sHead; sHead = (sHead + 1) % N;
+      sPos[j * 3] = x; sPos[j * 3 + 1] = y + 0.2; sPos[j * 3 + 2] = z; // +0.2: gravity over 0.1 s pulls it 5 cm
+      sVel[j * 3] = 0; sVel[j * 3 + 1] = 0; sVel[j * 3 + 2] = 0;
+      sTime[j * 3] = now; sTime[j * 3 + 1] = 0.11; sTime[j * 3 + 2] = 0.3 + 0.2 * Math.min(1, str);
     }
     aPos.needsUpdate = true; aVel.needsUpdate = true; aTim.needsUpdate = true;
     const puffs = slam ? 3 : 1;

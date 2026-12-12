@@ -9,14 +9,14 @@ import { Atlas } from './textures.js';
 import { makeMaterials } from './materials.js';
 import { buildHead, faceTileUV, MORPHS } from './head.js';
 
-export const MATERIAL_KEYS = ['skin', 'cloth', 'satin', 'leather', 'hair', 'eye', 'metal', 'glass'];
+export const MATERIAL_KEYS = ['skin', 'cloth', 'knit', 'satin', 'leather', 'hair', 'eye', 'metal', 'glass'];
 // Which families keep shadows on (tiny/inner parts skip the shadow pass to save draw calls).
-const SHADOW = { skin: true, cloth: true, satin: true, leather: true, hair: true, eye: false, metal: false, glass: false };
+const SHADOW = { skin: true, cloth: true, knit: false, satin: true, leather: true, hair: true, eye: false, metal: false, glass: false };
 const MORPHED = { skin: true, eye: true };
 
-export function makeCharacterContext(rig, ctx, meta) {
+export function makeCharacterContext(rig, ctx, meta, layout = null) {
   const q = ctx.quality?.name || 'med';
-  const atlas = new Atlas(q === 'low' ? 512 : q === 'high' ? 2048 : 1024);
+  const atlas = new Atlas(q === 'low' ? 512 : q === 'high' ? 2048 : 1024, layout);
   const body = new Body(rig);
   const B = {};
   for (const k of MATERIAL_KEYS) B[k] = new MeshBuilder(`${meta.id}-${k}`, MORPHED[k] ? MORPHS : []);
@@ -27,16 +27,16 @@ export function makeCharacterContext(rig, ctx, meta) {
 /** Build the head and route its parts into the skin/eye builders. Returns the head info. */
 export function addHead(C, opts) {
   const head = buildHead({ ...opts, headP: C.P.head, lod: C.lod });
-  const { HP, s } = head.info;
   const W = rigid('head');
   const A = C.atlas;
-  const faceUV = (u, v, p) => { const t = faceTileUV((p[0] - HP.x) / s, (p[1] - HP.y) / s, (p[2] - HP.z) / s); return A.uv('face', t[0], t[1], 0.01); };
+  const faceUV = (u, v, p) => { const q = head.info.toRef(p); const t = faceTileUV(q[0], q[1], q[2]); return A.uv('face', t[0], t[1], 0.01); };
   for (const it of head.skin) C.B.skin.add(it.s, { color: it.color, morphs: it.morphs, weights: W, uv: it.faceUV ? faceUV : null, detail: 6 });
   for (const it of head.eye) {
     const e = it.eyeUV;
     C.B.eye.add(it.s, {
       color: it.color ?? 0xffffff, morphs: it.morphs, weights: W,
-      uv: e ? (u, v, p) => A.uv('eye', 0.5 + (p[0] - e.cx) / (2 * e.r), 0.5 + (p[1] - e.cy) / (2 * e.r), 0) : null,
+      // planar projection in the head's reference frame (stays centred when the head is pitched)
+      uv: e ? (u, v, p) => { const q = e.toRef(p); return A.uv('eye', 0.5 + (q[0] - e.E[0]) / (2 * e.r), 0.5 + (q[1] - e.E[1]) / (2 * e.r), 0); } : null,
     });
   }
   return head.info;

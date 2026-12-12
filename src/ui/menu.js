@@ -22,7 +22,7 @@ import { createEmbers } from './embers.js';
 const PROFILE = { name: 'NEW BULLY', initials: 'NB', level: 1, xp: 40, xpNext: 100, lunchMoney: 500, rep: 10 };
 const BUILD = 'MENU BUILD 0.1';
 const STATES = ['title', 'intro', 'menu', 'roster', 'settings'];
-const ROLE_TAG = { qb: 'QUARTERBACK', jock: 'LINEBACKER', bosozoku: 'BŌSŌZOKU', yakuza: 'YAKUZA INTERN' };
+const ROLE_TAG = { qb: 'VARSITY QB', jock: 'LINEBACKER', bosozoku: 'BŌSŌZOKU', yakuza: 'YAKUZA' };
 const STAT_KEYS = [['power', 'POWER'], ['speed', 'SPEED'], ['dirty', 'DIRTY'], ['taunt', 'TAUNT']];
 const TICKER = [
   ['SEASON 0', "HELL'S ROOFTOP"],
@@ -41,10 +41,11 @@ function logoHTML(size) {
   const w = 'BULLIES';
   const layers = ['glow', 'back', 'chroma lg-c1', 'chroma lg-c2', 'rim', 'fill', 'shine']
     .map((k) => `<span class="lg-l lg-${k}">${w}</span>`).join('');
-  const stamp = size === 'xl' ? '<span class="lg-stamp" lang="ja" title="kenka jōtō — bring it on">喧嘩<br>上等</span>' : '';
+  // 喧嘩上等 (kenka jōtō, "bring on the fight") as a red hanko stamp: read right column first, top to bottom.
+  const stamp = size === 'xl' ? '<span class="lg-stamp" lang="ja" aria-hidden="true"><span>喧</span><span>嘩</span><span>上</span><span>等</span></span>' : '';
   return `<div class="br-logo br-logo--${size}" role="img" aria-label="Bullies Royale"><div class="lg-in">
     <div class="lg-main" aria-hidden="true">${layers}</div>
-    <div class="lg-plate" aria-hidden="true"><span class="lg-plate-txt">Royale</span>${stamp}</div>
+    <div class="lg-plate-wrap"><div class="lg-plate" aria-hidden="true"><span class="lg-plate-txt">Royale</span></div>${stamp}</div>
   </div></div>`;
 }
 
@@ -105,6 +106,7 @@ function buildDOM(ctx) {
     <div class="br-title-foot">© BULLIES ROYALE <span>·</span> ${BUILD}</div>
   </div>
 
+  <div class="br-scrim" aria-hidden="true"></div>
   <button class="br-skip br-edge" data-act="skip" aria-label="Skip intro"><span>SKIP</span>${ICONS.chevrons}<i class="br-skip-prog"></i></button>
 
   <div class="br-col">
@@ -120,23 +122,24 @@ function buildDOM(ctx) {
       </div>
       <button class="br-btn br-btn--locked br-edge" data-act="online" style="--i:1" aria-disabled="true">
         <span class="br-btn-ico">${ICONS.online}</span>
-        <span class="br-btn-txt"><b>ONLINE BRAWL</b></span>
-        <span class="br-badge">${ICONS.lock}UP TO 6 · SOON</span>
+        <span class="br-btn-txt"><b>ONLINE BRAWL</b><span class="br-badge">UP TO 6 · SOON</span></span>
+        <span class="br-btn-go">${ICONS.lock}</span>
       </button>
       <button class="br-btn br-edge" data-act="roster" style="--i:2">
         <span class="br-btn-ico">${ICONS.roster}</span>
-        <span class="br-btn-txt"><b>ROSTER</b><small>TEAM USA · TEAM JAPAN</small></span>
+        <span class="br-btn-txt"><b>ROSTER</b><small>USA VS JAPAN</small></span>
         <span class="br-btn-go">${ICONS.chevron}</span>
       </button>
       <button class="br-btn br-edge" data-act="settings" style="--i:3">
         <span class="br-btn-ico">${ICONS.gear}</span>
-        <span class="br-btn-txt"><b>SETTINGS</b><small>GRAPHICS · AUDIO</small></span>
+        <span class="br-btn-txt"><b>SETTINGS</b><small>VIDEO · AUDIO</small></span>
         <span class="br-btn-go">${ICONS.chevron}</span>
       </button>
     </nav>
   </div>
 
   <div class="br-top">
+    <div class="br-fps" aria-hidden="true">-- FPS</div>
     <div class="br-cur br-cur--cash br-edge" title="Lunch Money"><span class="br-cur-ico">${ICONS.cash}</span><span class="br-cur-txt"><small>LUNCH MONEY</small><b>${fmt(PROFILE.lunchMoney)}</b></span></div>
     <div class="br-cur br-cur--rep br-edge" title="Rep"><span class="br-cur-ico">${ICONS.star}</span><span class="br-cur-txt"><small>REP</small><b>${fmt(PROFILE.rep)}</b></span></div>
     <div class="br-player br-edge">
@@ -163,7 +166,7 @@ function buildDOM(ctx) {
     <header class="br-panel-head">
       <button class="br-back" data-act="back" aria-label="Back">${ICONS.back}</button>
       <h2>ROSTER</h2>
-      <span class="br-panel-sub">${esc(TEAMS.USA?.name || 'Team USA')} <i>VS</i> ${esc(TEAMS.JPN?.name || 'Team Japan')}</span>
+      <span class="br-panel-sub">${esc(TEAMS.USA?.short || 'USA')} <i>VS</i> ${esc(TEAMS.JPN?.name?.replace(/^Team /, '') || 'Japan')}</span>
     </header>
     <div class="br-cards" role="tablist" aria-label="Bullies">${rosterCardsHTML()}</div>
     <div class="br-dossiers">${fighterIds().map(dossierHTML).join('')}</div>
@@ -177,7 +180,7 @@ function buildDOM(ctx) {
       <span class="br-panel-sub">${BUILD}</span>
     </header>
     <div class="br-rows">
-      <div class="br-row"><span class="br-row-ico">${ICONS.display}</span><span class="br-row-lbl">GRAPHICS<small>Changing it reloads the scene</small></span>
+      <div class="br-row"><span class="br-row-ico">${ICONS.display}</span><span class="br-row-lbl">GRAPHICS<small>Reloads the scene</small></span>
         <div class="br-seg" role="radiogroup" aria-label="Graphics quality">
           <button data-tier="low" role="radio">LOW</button><button data-tier="med" role="radio">MED</button><button data-tier="high" role="radio">HIGH</button>
         </div></div>
@@ -185,10 +188,8 @@ function buildDOM(ctx) {
         <div class="br-slider" data-key="music" role="slider" tabindex="0" aria-label="Music volume" aria-valuemin="0" aria-valuemax="100"><span class="br-sl-track"><i class="br-sl-fill"></i></span><i class="br-sl-knob"></i></div><b class="br-val" data-val="music"></b></div>
       <div class="br-row"><span class="br-row-ico">${ICONS.sfx}</span><span class="br-row-lbl">SFX</span>
         <div class="br-slider" data-key="sfx" role="slider" tabindex="0" aria-label="Sound effects volume" aria-valuemin="0" aria-valuemax="100"><span class="br-sl-track"><i class="br-sl-fill"></i></span><i class="br-sl-knob"></i></div><b class="br-val" data-val="sfx"></b></div>
-      <div class="br-row br-row--half">
-        <div class="br-half"><span class="br-row-ico">${ICONS.speakerOff}</span><span class="br-row-lbl">MUTE</span><button class="br-toggle" data-key="muted" role="switch" aria-label="Mute all audio"><i></i></button></div>
-        <div class="br-half"><span class="br-row-ico">${ICONS.gauge}</span><span class="br-row-lbl">SHOW FPS</span><button class="br-toggle" data-key="fps" role="switch" aria-label="Show FPS counter"><i></i></button></div>
-      </div>
+      <div class="br-row"><span class="br-row-ico">${ICONS.speakerOff}</span><span class="br-row-lbl">MUTE ALL<small>Music and effects</small></span><button class="br-toggle" data-key="muted" role="switch" aria-label="Mute all audio"><i></i></button></div>
+      <div class="br-row"><span class="br-row-ico">${ICONS.gauge}</span><span class="br-row-lbl">SHOW FPS<small>Frame-rate chip, top right</small></span><button class="br-toggle" data-key="fps" role="switch" aria-label="Show FPS counter"><i></i></button></div>
     </div>
     <footer class="br-panel-foot"><span class="br-audio-note"></span></footer>
   </section>
@@ -206,7 +207,6 @@ function buildDOM(ctx) {
   </div>
 
   <div class="br-toast" role="status" aria-live="polite"><span class="br-toast-ico">${ICONS.lock}</span><span class="br-toast-txt"></span></div>
-  <div class="br-fps" aria-hidden="true">-- FPS</div>
 
   <div class="br-rotate" role="dialog" aria-label="Rotate your phone">
     <div class="br-rotate-in">
@@ -269,6 +269,7 @@ export function createMenu(ctx) {
     titleEmbers.setActive(next === 'title' && !reduced());
   }
   function goMenu() {
+    if (state === 'title') flyLogo(); // camera reached the ring before the first tap: logo still lands in its slot
     if (state === 'title' || state === 'intro') setState('menu');
   }
   function enterIntro() {
@@ -304,11 +305,19 @@ export function createMenu(ctx) {
   }
   function closeModal() { if (!modal) return; modal = null; delete root.dataset.modal; audio.sfx('close'); }
 
+  // Toast: a callout beside the element that caused it (keeps the top-right chips and the logo clear);
+  // without an anchor it drops in at the top centre of the open (right-hand) area.
   let toastTimer = 0;
-  function toast(msg, icon = 'lock') {
+  function toast(msg, icon = 'lock', anchor = null) {
     $('.br-toast-txt').textContent = msg;
     $('.br-toast-ico').innerHTML = ICONS[icon] || '';
-    const t = $('.br-toast');
+    const t = $('.br-toast'), host = root.getBoundingClientRect();
+    if (anchor) {
+      const r = anchor.getBoundingClientRect();
+      t.style.left = `${Math.round(r.right - host.left + 12)}px`;
+      t.style.top = `${Math.round(r.top - host.top + r.height / 2)}px`;
+      t.classList.add('is-side');
+    } else { t.style.left = ''; t.style.top = ''; t.classList.remove('is-side'); }
     t.classList.remove('is-on'); void t.offsetWidth; t.classList.add('is-on');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('is-on'), 2600);
   }
@@ -351,7 +360,7 @@ export function createMenu(ctx) {
     const src = audio.state.source;
     $('.br-audio-note').textContent =
       src === 'file' ? `NOW PLAYING · ${audio.state.track}` :
-      src === 'ambience' ? 'NOW PLAYING · HELLFIRE AMBIENCE  ·  drop menu_theme.mp3 into assets/audio for the soundtrack' :
+      src === 'ambience' ? 'NOW PLAYING · HELLFIRE AMBIENCE (add assets/audio/menu_theme.mp3 for the soundtrack)' :
       src === 'pending' ? 'LOADING AUDIO…' : 'AUDIO STARTS ON YOUR FIRST TAP';
   }
   function setToggle(key, on) {
@@ -363,7 +372,7 @@ export function createMenu(ctx) {
   function pickTier(tier) {
     if (tier === (ctx.quality?.name || 'med')) return;
     $$('.br-seg button').forEach((b) => b.classList.toggle('is-pending', b.dataset.tier === tier));
-    toast(`APPLYING ${tier.toUpperCase()} QUALITY…`, 'display');
+    toast(`APPLYING ${tier.toUpperCase()} QUALITY…`, 'display', $('.br-seg'));
     ctx.store?.set('br.ui.resume', JSON.stringify({ state: 'settings', at: Date.now() }));
     setTimeout(() => emit('quality', { tier }), 450); // main.js stores it and reloads
   }
@@ -409,7 +418,7 @@ export function createMenu(ctx) {
   const ACTIONS = {
     skip,
     fight() { audio.sfx('fight'); emit('play', {}); openModal('play'); },
-    online() { audio.sfx('deny'); toast('ONLINE BRAWLS FOR UP TO 6 BULLIES — COMING SOON'); },
+    online() { audio.sfx('deny'); toast('ONLINE BRAWLS · UP TO 6 BULLIES · COMING SOON', 'lock', $('[data-act=online]')); },
     roster() { audio.sfx('whoosh'); setState('roster'); },
     settings() { audio.sfx('whoosh'); setState('settings'); },
     back() { audio.sfx('close'); setState('menu'); },
@@ -453,7 +462,7 @@ export function createMenu(ctx) {
   if (window.__BR?.ready) onReady(); else ctx.events?.addEventListener('ready', onReady, { once: true });
 
   // ---------------- canvases ----------------
-  const fightEmbers = createEmbers($('.br-fight-embers'), { count: 26, seed: 11, rise: 1.25, spread: 0.8, size: 0.9 });
+  const fightEmbers = createEmbers($('.br-fight-embers'), { count: 28, seed: 11, rise: 1.1, spread: 0.9, size: 1.0, from: 0.7 });
   const titleEmbers = createEmbers($('.br-title-embers'), { count: 34, seed: 23, rise: 0.55, spread: 2.2, size: 0.8 });
   const reduced = () => !!reduceMotion?.matches;
   function resizeCanvases() { fightEmbers.resize(); titleEmbers.resize(); }
@@ -483,23 +492,25 @@ export function createMenu(ctx) {
   titleEmbers.setActive(state === 'title' && !reduced());
 
   // ---------------- per-frame ----------------
+  // Intro progress (under SKIP) is a paused Web Animation scrubbed by currentTime: no strings built per frame.
   const prog = $('.br-skip-prog'), fpsEl = $('.br-fps');
-  let lastProg = -1, fpsFrames = 0, fpsT0 = performance.now();
+  const progAnim = prog.animate?.([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: TIMELINE.approachEnd * 1000, fill: 'both' });
+  progAnim?.pause();
+  const FPS_TXT = Array.from({ length: 241 }, (_, i) => `${i} FPS`); // precomputed labels
+  let fpsFrames = 0, fpsT0 = performance.now();
   function update(dt, t) {
     // Fallback when the camera director never reports a phase: follow the configured timeline.
     if (!phaseFromEvent && phase !== 'ringside' && t >= TIMELINE.approachEnd && forced !== 'title' && (state === 'title' || state === 'intro')) {
       phase = 'ringside'; goMenu();
     }
     if (state === 'title' || state === 'intro') {
-      const p = Math.min(1, Math.max(0, t / TIMELINE.approachEnd));
-      const q = Math.round(p * 400) / 400; // quantised so the style string changes a few times per second only
-      if (q !== lastProg) { lastProg = q; prog.style.transform = `scaleX(${q})`; }
+      if (progAnim) progAnim.currentTime = Math.min(TIMELINE.approachEnd, Math.max(0, t)) * 1000;
       if (titleEmbers.active) titleEmbers.draw(t);
     } else if (fightEmbers.active) fightEmbers.draw(t);
     if (fpsOn) {
       fpsFrames++;
       const now = performance.now();
-      if (now - fpsT0 >= 500) { fpsEl.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsT0))} FPS`; fpsFrames = 0; fpsT0 = now; }
+      if (now - fpsT0 >= 500) { fpsEl.textContent = FPS_TXT[Math.min(240, Math.round((fpsFrames * 1000) / (now - fpsT0)))]; fpsFrames = 0; fpsT0 = now; }
     }
   }
   return { update };

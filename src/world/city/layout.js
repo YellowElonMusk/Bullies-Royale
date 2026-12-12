@@ -270,7 +270,7 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
     // insets (alleys / sidewalks); the avenue frontage sits on the building line or 3.5 m back (room for blades)
     const ins = () => 1 + rng() * 2.5;
     if (front) {
-      const back = rng() < 0.45 ? 3.5 + rng() * 1.5 : 0;
+      const back = rng() < 0.62 ? 3.5 + rng() * 1.5 : 0;
       if (lot.side > 0) { x0 += back; x1 -= ins(); } else { x1 -= back; x0 += ins(); }
       z0 += ins(); z1 -= ins();
     } else { x0 += ins(); x1 -= ins(); z0 += ins(); z1 -= ins(); }
@@ -309,7 +309,10 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
 
     const b = { cx, cz, chunk: chunkOf(cx, cz), parts: [], fam, front: !!front, side: lot.side, H, x0, x1, z0, z1, r, detail };
     const seed = rng();
-    const lit = fam === STYLE.BRUTAL ? 0.12 + rng() * 0.2 : fam === STYLE.RESI ? 0.45 + rng() * 0.35 : 0.28 + rng() * 0.42;
+    // every tower reads as its own value: some nearly dark, most mid, a few blazing (refs/wide)
+    const lr = rng();
+    let lit = fam === STYLE.BRUTAL ? 0.12 + rng() * 0.2 : fam === STYLE.RESI ? 0.4 + rng() * 0.35 : fam === STYLE.GLASS ? 0.15 + rng() * 0.3 : 0.25 + rng() * 0.4;
+    if (lr < 0.22) lit *= 0.25; else if (lr > 0.88) lit = 0.75 + rng() * 0.2;
     const col = colorFor(fam);
     const P = (part) => { part.seed = part.seed ?? seed; part.lit = part.lit ?? lit; part.col = part.col ?? col; part.s = part.s ?? fam; part.k = part.k ?? KIND.WALL; b.parts.push(part); return part; };
     const box = (bx0, bx1, by0, by1, bz0, bz1, extra = {}) => P({ t: 'box', x0: bx0, x1: bx1, y0: by0, y1: by1, z0: bz0, z1: bz1, ...extra });
@@ -535,10 +538,10 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
       // "The Gate": slab tower with a stepped void punched through its crown (aligned to look down the avenue)
       const hw = 38, hd = 26, v0 = h.h - 140, v1 = h.h - 52, vw = 17;
       box(x - hw - 6, x + hw + 6, 0, 24, z - hd - 6, z + hd + 6, { s: STYLE.DECO, lit: 0.7, col: [0.08, 0.065, 0.06] });
-      box(x - hw, x + hw, 24, v0, z - hd, z + hd, { s: STYLE.GLASS, lit: 0.45, col: [0.05, 0.05, 0.06] });
-      box(x - hw, x - vw, v0, v1, z - hd, z + hd, { s: STYLE.GLASS, lit: 0.45, col: [0.05, 0.05, 0.06] });
-      box(x + vw, x + hw, v0, v1, z - hd, z + hd, { s: STYLE.GLASS, lit: 0.45, col: [0.05, 0.05, 0.06] });
-      box(x - hw, x + hw, v1, h.h, z - hd, z + hd, { s: STYLE.GLASS, lit: 0.45, col: [0.05, 0.05, 0.06] });
+      box(x - hw, x + hw, 24, v0, z - hd, z + hd, { s: STYLE.GLASS, lit: 0.3, col: [0.05, 0.05, 0.06] });
+      box(x - hw, x - vw, v0, v1, z - hd, z + hd, { s: STYLE.GLASS, lit: 0.3, col: [0.05, 0.05, 0.06] });
+      box(x + vw, x + hw, v0, v1, z - hd, z + hd, { s: STYLE.GLASS, lit: 0.3, col: [0.05, 0.05, 0.06] });
+      box(x - hw, x + hw, v1, h.h, z - hd, z + hd, { s: STYLE.GLASS, lit: 0.3, col: [0.05, 0.05, 0.06] });
       // stepped arch inside the void + lava-red neon lining its edge
       box(x - vw, x - vw + 6, v1 - 12, v1, z - hd, z + hd, { s: STYLE.PLAIN, col: [0.05, 0.04, 0.04] });
       box(x + vw - 6, x + vw, v1 - 12, v1, z - hd, z + hd, { s: STYLE.PLAIN, col: [0.05, 0.04, 0.04] });
@@ -624,7 +627,7 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
     for (const zz of [zb - hw, zb + hw - 0.3]) {
       SP({ t: 'box', x0: -AVE.bank - 4, x1: AVE.bank + 4, y0: 3.0, y1: 4.1, z0: zz, z1: zz + 0.3, col: [0.04, 0.04, 0.045] });
       const c = NEON[rngS() < 0.5 ? 1 : 0];
-      SP({ t: 'box', x0: -AVE.bank - 4, x1: AVE.bank + 4, y0: 2.05, y1: 2.25, z0: zz - 0.12, z1: zz + 0.42, k: KIND.TRIM, col: [c[0] * 4, c[1] * 4, c[2] * 4], lit: 0 });
+      SP({ t: 'box', x0: -AVE.bank - 4, x1: AVE.bank + 4, y0: 2.05, y1: 2.25, z0: zz - 0.12, z1: zz + 0.42, k: KIND.TRIM, col: [c[0] * 4, c[1] * 4, c[2] * 4], lit: 0, bottom: true });
     }
     out.groundLights.push({ x: 0, z: zb, r: 18, c: [0.6, 0.3, 0.5] });
   }
@@ -640,7 +643,7 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
       const pick = rngS();
       const c = pick < 0.55 ? [1.0, 0.62, 0.3] : pick < 0.78 ? NEON[0] : NEON[1];
       const hx = x - side * 2.6;
-      SP({ t: 'box', x0: hx - 0.45, x1: hx + 0.45, y0: 9.0, y1: 9.3, z0: z - 0.3, z1: z + 0.3, k: KIND.TRIM, col: [c[0] * 9, c[1] * 9, c[2] * 9], lit: 0 });
+      SP({ t: 'box', x0: hx - 0.45, x1: hx + 0.45, y0: 9.0, y1: 9.3, z0: z - 0.3, z1: z + 0.3, k: KIND.TRIM, col: [c[0] * 9, c[1] * 9, c[2] * 9], lit: 0, bottom: true });
       out.groundLights.push({ x: hx, z, r: 9, c: [c[0] * 0.9, c[1] * 0.9, c[2] * 0.9] });
     }
   }
@@ -653,7 +656,7 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
       const w = 2.4, d = 3 + rngS() * 3;
       SP({ t: 'box', x0: x - w / 2, x1: x + w / 2, y0: 0, y1: 2.8, z0: z - d / 2, z1: z + d / 2, s: STYLE.RESI, col: [0.09, 0.07, 0.07], lit: 0.9 });
       const c = NEON[pickW(rngS, NEON_W)];
-      SP({ t: 'box', x0: x - w / 2 - 0.4, x1: x + w / 2 + 0.4, y0: 2.8, y1: 3.1, z0: z - d / 2 - 0.4, z1: z + d / 2 + 0.4, k: KIND.TRIM, col: [c[0] * 3, c[1] * 3, c[2] * 3], lit: 0 });
+      SP({ t: 'box', x0: x - w / 2 - 0.4, x1: x + w / 2 + 0.4, y0: 2.8, y1: 3.1, z0: z - d / 2 - 0.4, z1: z + d / 2 + 0.4, k: KIND.TRIM, col: [c[0] * 3, c[1] * 3, c[2] * 3], lit: 0, bottom: true });
       out.groundLights.push({ x, z, r: 8, c: [c[0] * 0.5, c[1] * 0.5, c[2] * 0.5] });
     }
   }
@@ -710,7 +713,7 @@ function placeSigns(out, rng, density) {
       const zA = b.z0 + 2, zB = b.z1 - 2;
       const setback = Math.abs(xf) - AVE.half; // room for perpendicular blades above 25 m
       // ground-level blades (perpendicular, double-sided, may overhang below 25 m)
-      for (let z = zA + 2 + rng() * 4; z < zB - 2; z += 7 + rng() * 9) {
+      for (let z = zA + 1.5 + rng() * 3; z < zB - 2; z += 4.5 + rng() * 6) {
         const h = 6 + rng() * 8, y = 4.5 + rng() * (24.5 - h - 4.5), depth = 1.8 + rng() * 1.6;
         if (y + h > 24.8) continue;
         const xc = xf + nx * (depth / 2 + 0.4);
@@ -766,7 +769,7 @@ function placeSigns(out, rng, density) {
         const width = Math.abs(xFar - xNear);
         let y = 9 + rng() * 6;
         // giant screen high on the corner (only on the drone-facing side for the tallest) + boards below
-        if (fz < 0 && rng() < 0.45 && H > 120) {
+        if (rng() < (fz < 0 ? 0.8 : 0.45) && H > 90) {
           const w = Math.min(width - 6, 28 + rng() * 18), h = w * (0.5 + rng() * 0.35);
           const y0 = 35 + rng() * Math.max(10, Math.min(H - h - 20, 120) - 35);
           if (y0 + h < H - 4) {
@@ -774,7 +777,7 @@ function placeSigns(out, rng, density) {
             out.screens.push({ type: pickScreen(rng), x, y: y0 + h / 2, z: zf + fz * 0.5, w, h, nx: 0, nz: fz, seed: rng(), front: 1 });
           }
         }
-        const rows = 2 + Math.floor(rng() * 4 * density);
+        const rows = 3 + Math.floor(rng() * 5 * density);
         for (let i = 0; i < rows; i++) {
           const vert = rng() < 0.55;
           const h = vert ? 10 + rng() * 14 : 3 + rng() * 5, w = vert ? h / 4.4 : h * 4;
@@ -857,7 +860,7 @@ function makeLanes(out, rng, density) {
   // cross-town lanes (x-parallel) at altitudes that clear the corridor above the avenue
   for (let z = -2200; z <= 2200; z += 300) {
     const cy = corridorYAt(z);
-    for (const y of [70, 130, 190, 260, 330]) {
+    for (const y of [70, 130, 190, 250]) {
       if (cy !== null && Math.abs(y - cy) < DRONE_CORRIDOR.radius + 18) continue;
       if (rng() < 0.55) continue;
       L({ type: 0, ax: -2300, az: z + 50, bx: 2300, bz: z + 50, y: y + rng() * 8, n: 70, speed: 28 + rng() * 16, dir: rng() < 0.5 ? 1 : -1 });
@@ -865,8 +868,8 @@ function makeLanes(out, rng, density) {
   }
   // rings around the tower
   for (const rr of [420, 700, 1050, 1500, 2000]) {
-    for (const y of [180, 340, 420]) {
-      if (rng() < 0.4) continue;
+    for (const y of [120, 200, 330]) {
+      if (rng() < (y > 300 ? 0.7 : 0.35)) continue;
       L({ type: 1, ax: 0, az: 0, r: rr, y: y + rng() * 12, n: 90 * rr / 1000, speed: 30 + rng() * 15, dir: rng() < 0.5 ? 1 : -1 });
     }
   }

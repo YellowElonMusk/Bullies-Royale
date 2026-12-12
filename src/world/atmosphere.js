@@ -22,7 +22,7 @@ const KEY_INTENSITY = 1.2;
 const HEMI_SKY = 0x3a2440;
 const HEMI_GROUND = 0xff4a1a;
 const HEMI_INTENSITY = 0.4;
-const ENV_INTENSITY = 0.75;
+const ENV_INTENSITY = 0.75; // the env sky is cool violet above, burning city below: tops read cool, undersides warm
 
 export function createAtmosphere(ctx) {
   const { scene, renderer, layout } = ctx;
@@ -73,10 +73,13 @@ export function createAtmosphere(ctx) {
     envScene.add(envSky);
     // neon strips (HDR vertex colours) around the rooftop: fake sign reflections for metal/wet surfaces
     const rng = layout.makeRng(99);
-    const neon = [PALETTE.neonMagenta, PALETTE.neonCyan, PALETTE.neonAmber, PALETTE.neonPurple, PALETTE.neonMagenta, PALETTE.neonCyan];
+    // mostly cool neon (magenta / cyan / purple): reflections carry the cool counterweight; lava supplies the warm.
+    // Kept moderate: the PMREM's rough mips fold these into the diffuse fill, and mixed hues integrate to white.
+    const neon = [PALETTE.neonMagenta, PALETTE.neonCyan, PALETTE.neonPurple, PALETTE.neonMagenta, PALETTE.neonCyan, PALETTE.neonAmber];
     const parts = [];
     const c = new THREE.Color();
-    for (let i = 0; i < 26; i++) {
+    const nStrips = ctx.params.envstrips === '0' ? 0 : 26; // ?envstrips=0: look-dev A/B of the fake neon reflections
+    for (let i = 0; i < nStrips; i++) {
       const vertical = rng() < 0.35;
       const w = vertical ? 1.5 + rng() * 2 : 8 + rng() * 22;
       const h = vertical ? 10 + rng() * 25 : 0.8 + rng() * 2.5;
@@ -85,7 +88,7 @@ export function createAtmosphere(ctx) {
       const y = ROOF_Y + 5 + (rng() * 2 - 1) * 30 - 12;
       g.lookAt(new THREE.Vector3(-Math.sin(az), 0, -Math.cos(az)));
       g.translate(Math.sin(az) * r, y, Math.cos(az) * r);
-      c.set(neon[i % neon.length]).multiplyScalar(5 + rng() * 6);
+      c.set(neon[i % neon.length]).multiplyScalar(3 + rng() * 4);
       const n = g.attributes.position.count, col = new Float32Array(n * 3);
       for (let k = 0; k < n; k++) { col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -102,7 +105,8 @@ export function createAtmosphere(ctx) {
     for (const g of parts) g.dispose();
     stripMat.dispose();
     scene.environment = rt.texture;
-    if ('environmentIntensity' in scene) scene.environmentIntensity = ENV_INTENSITY;
+    // ?envi=<x>: look-dev override of the environment intensity
+    if ('environmentIntensity' in scene) scene.environmentIntensity = ctx.params.envi !== undefined ? Number(ctx.params.envi) : ENV_INTENSITY;
   }
 
   function syncFogUniforms() {

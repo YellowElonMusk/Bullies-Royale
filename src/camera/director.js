@@ -14,18 +14,20 @@
 // 'focusFighter' {id|null} (favour that fighter in the ringside framing).
 // URL: ?cam=drone|approach|ring starts in that phase at t = 0. ?campos= (debug camera) leaves the lens untouched.
 //
-// Framing: the menu covers the left ~40 % of a landscape screen during ringside, so the action is composed on the
-// right-third line with camera.filmOffset (an off-axis projection: no perspective tilt, horizon stays level).
+// Framing: during ringside the menu covers the left ~35–40 % of a landscape screen (plus a top bar and a "now
+// fighting" plate bottom-right), so the action is composed at (0.67, 0.44) of the screen with a lens shift
+// (camera.setViewOffset: an off-axis projection — no perspective tilt, verticals stay vertical).
 // Lens FOV is designed for the iPhone 15 Pro landscape aspect (852x393) and widened Hor+ for narrower screens;
 // portrait gets a centred, wider framing (the UI shows a rotate prompt there).
-import { clamp, lerp, smoother, smootherstep, wrapAngle, warpHermite } from './curves.js';
+import { clamp, lerp, smoother, springVec, warpHermite } from './curves.js';
 import { bakeCinematic, CH } from './cinematic.js';
 import { createRingsideRig } from './ringside.js';
 
 const DESIGN_ASPECT = 852 / 393;
 const BLEND_IN = 2.0; // seconds of the approach spent blending into the live ringside rig
 const SKIP_DUR = 1.5; // seconds for the skip time-warp
-const MENU_SHIFT = 0.32; // NDC x of the look target in landscape (0.32 -> 66 % across the screen)
+const SHIFT_X = 0.34; // NDC x of the look target in landscape (0.34 -> 67 % across: right-third line)
+const SHIFT_Y = 0.12; // NDC y of the look target (0.12 -> 44 % from the top: clear of the top bar and bottom plates)
 
 export function createCameraDirector(ctx) {
   const { THREE, camera, layout, params } = ctx;
@@ -47,7 +49,6 @@ export function createCameraDirector(ctx) {
   const cin = bakeCinematic(layout, {
     endPos: [startPos.x, startPos.y, startPos.z],
     sunDir: [sunDir.x, sunDir.y, sunDir.z],
-    landmarks: { holo: [62, 128, -760] },
   });
 
   // ---- clock -------------------------------------------------------------------------------------------------
@@ -61,9 +62,10 @@ export function createCameraDirector(ctx) {
   // ---- scratch (allocation-free update) ----------------------------------------------------------------------
   const S = new Float64Array(CH.STRIDE);
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), dir = new THREE.Vector3();
+  const wDir = new THREE.Vector3(), wDirV = new THREE.Vector3(), wTarget = new THREE.Vector3(), dev = new THREE.Vector3();
   const pose = { roll: 0, fov: CAMERA.fov, shift: 0 };
   const shot = { phase: 'drone', shot: 'drone', blend: 1, tc: 0, ringTime: 0, warping: false };
-  let lastFov = -1, lastSkew = NaN, lastAspect = -1;
+  let lastFov = -1, lastSX = NaN, lastSY = NaN, lastAspect = -1;
 
   const d = {
     phase: mode === 'ring' ? 'ringside' : mode === 'approach' ? 'approach' : 'drone',
@@ -82,6 +84,7 @@ export function createCameraDirector(ctx) {
     // Warp the cinematic clock along the same path: leaves at the current speed, arrives at normal speed.
     warp = { t0: lastT, tc0: tc, span: TE - tc };
     ringT0 = lastT + SKIP_DUR;
+    wDir.copy(dir); wDirV.set(0, 0, 0); // the warp's look spring starts on the current view
   }
 
   function cinematicClock(t) {
@@ -121,10 +124,13 @@ export function createCameraDirector(ctx) {
       dir.set(S[CH.DX], S[CH.DX + 1], S[CH.DX + 2]);
       let roll = S[CH.ROLL], fov = S[CH.FOV];
       if (shot.warping) {
-        // during the warp: no glances/banking (they would whip at 15x), look down the path, a small lens kick
+        // The warp replays the path at up to ~15x: baked glances and the crest tilt would whip. Instead the view
+        // locks onto the destination (the ring) through a critically damped spring, banking fades out, and the
+        // lens opens a few degrees for speed. Weight 'bump' returns control to the baked look at both ends.
         const x = clamp((t - warp.t0) / SKIP_DUR, 0, 1), bump = Math.sin(Math.PI * x) ** 2;
-        dir.x = lerp(dir.x, S[CH.BX], bump); dir.y = lerp(dir.y, S[CH.BX + 1], bump); dir.z = lerp(dir.z, S[CH.BX + 2], bump);
-        dir.normalize();
+        wTarget.set(0, MAT_Y + 1.1, 0).sub(pos).normalize();
+        springVec(wDir, wDirV, wTarget, 7, dt);
+        dir.lerp(wDir, Math.min(1, bump * 1.6)).normalize();
         roll *= 1 - bump;
         fov += 7 * bump;
       }
@@ -135,7 +141,9 @@ export function createCameraDirector(ctx) {
         // look target blends at the rig's distance so the pan is even
         const dist = r.look.distanceTo(r.pos);
         look.copy(pos).addScaledVector(dir, lerp(60, dist, w));
-        pos.lerp(r.pos, w);
+        // The baked path already ends on the rig's start pose, so only the rig's live deviation from that pose
+        // (focus-driven) is blended in: lerping toward the rig itself would re-time the landing (extra ~25 m/s²).
+        pos.addScaledVector(dev.subVectors(r.pos, startPos), w);
         look.lerp(r.look, w);
         pose.roll = roll * (1 - w);
         pose.fov = lerp(fov, r.fov, w);
@@ -162,24 +170,26 @@ export function createCameraDirector(ctx) {
     camera.updateMatrixWorld();
 
     const aspect = camera.aspect > 0 ? camera.aspect : DESIGN_ASPECT;
-    let fov = pose.fov, shift = 0;
+    let fov = pose.fov, sx = 0, sy = 0;
     if (aspect >= 1) {
       // Hor+: keep at least the designed horizontal coverage on narrower landscape screens (4:3 tablets, SE)
       if (aspect < DESIGN_ASPECT) fov = Math.min(fov * 1.45, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * DESIGN_ASPECT / aspect) * 180 / Math.PI);
-      // the menu covers the left ~40 % in landscape: put the action on the right-third line (recordings with
-      // ?hud=0 have no menu and stay centred)
-      shift = params.hud === '0' ? 0 : MENU_SHIFT * pose.shift;
+      // the menu covers the left of a landscape screen: put the action on the right-third line, a little above
+      // centre (recordings with ?hud=0 have no menu and stay centred)
+      const k = params.hud === '0' ? 0 : pose.shift;
+      sx = SHIFT_X * k; sy = SHIFT_Y * k;
     } else {
       // portrait (rotate prompt is up): centred and wider so the ring still fits across
       fov = Math.min(78, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * 1.6 / aspect) * 180 / Math.PI);
     }
-    // filmOffset shifts the frustum: optical axis lands at NDC x = shift
-    const skew = -shift * aspect * Math.tan((fov * Math.PI) / 360) * camera.getFilmWidth();
-    if (fov !== lastFov || skew !== lastSkew || aspect !== lastAspect) {
+    if (fov !== lastFov || sx !== lastSX || sy !== lastSY || aspect !== lastAspect || (camera.view && camera.view.enabled) !== (sx !== 0 || sy !== 0)) {
       camera.fov = fov;
-      camera.filmOffset = skew;
+      // lens shift: a full-size view window moved by (-sx, -sy) half-frames puts the optical axis at NDC (sx, sy)
+      // (setViewOffset also sets camera.aspect = fullWidth / fullHeight, so the full size must keep the aspect)
+      if (sx !== 0 || sy !== 0) camera.setViewOffset(2 * aspect, 2, -sx * aspect, sy, 2 * aspect, 2);
+      else if (camera.view && camera.view.enabled) camera.clearViewOffset();
       camera.updateProjectionMatrix();
-      lastFov = fov; lastSkew = skew; lastAspect = aspect;
+      lastFov = fov; lastSX = sx; lastSY = sy; lastAspect = aspect;
     }
   }
 

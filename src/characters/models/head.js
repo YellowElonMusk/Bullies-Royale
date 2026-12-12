@@ -53,6 +53,33 @@ export const HEAD_DEFAULT = {
   offset: [0, 0.028, 0.003],
 };
 
+/**
+ * Stylised-realism preset (user design sheets: heroic, square-jawed, hooded eyes) — tighter blends, a U-shaped
+ * jaw instead of a ball, subtle mouth barrel, deeper-set smaller eyes. Spread into opts.head and override per face.
+ */
+export const HEAD_HERO = {
+  k: 0.012,
+  center: [0, 0.06, 0.03], // projection centre further forward: rays meet the eye sockets / nose sides less obliquely
+  cranium: [0, 0.094, -0.014, 0.076, 0.096, 0.1],
+  forehead: [0, 0.108, 0.024, 0.067, 0.064, 0.072],
+  jaw: [0, 0.0, 0.03, 0.05, 0.044, 0.058], // soft face mass (cheeks/mouth region); bones below give the shape
+  gonion: [0.054, -0.03, -0.02, 0.015, 0.019, 0.02],
+  mandible: [0.015, -0.047, 0.066, 0.054, -0.032, -0.018, 0.013, 0.015],
+  ramus: [0.056, -0.03, -0.02, 0.062, 0.025, -0.014, 0.014, 0.013],
+  zygo: [0.036, 0.052, 0.064, 0.064, 0.048, 0.012, 0.01, 0.011],
+  chin: [0, -0.046, 0.071, 0.023, 0.018, 0.018],
+  cheek: [0.044, 0.04, 0.052, 0.018, 0.013, 0.019],
+  hollow: null,
+  muzzle: [0, 0.006, 0.064, 0.029, 0.026, 0.027],
+  brow: { y: 0.084, z: 0.088, halfW: 0.044, r: 0.014, drop: 0.004 },
+  nose: { top: [0, 0.08, 0.092], tip: [0, 0.036, 0.116], rTop: 0.0085, rTip: 0.0122, wing: [0.0132, 0.031, 0.1], rWing: 0.0093, k: 0.007 },
+  eye: { c: [0.032, 0.062, 0.076], r: 0.0118, socket: [0.018, 0.012, 0.011], tilt: 0.03, iris: 0.5 },
+  mouth: { y: 0.004, w: 0.048, lip: 0.0034, lipLow: 0.0046, depth: 0.0018 },
+  // neck blended wide and forward: gives the sloped under-jaw / throat instead of a ledge onto a cylinder
+  neck: [0, 0.0, -0.012, 0, -0.13, -0.022, 0.05], neckBlend: 2.4,
+  browShape: { inner: [0.011, 0.0745], mid: [0.034, 0.078], outer: [0.058, 0.0745], thick: 0.0055, depth: 0.0032, taper: 0.35 },
+};
+
 export const EXPR_BASE = { jaw: 0, smileL: 0, smileR: 0, sneerL: 0, sneerR: 0, liftU: 0, dropL: 0, wide: 0, browInL: 0, browInR: 0, browOutL: 0, browOutR: 0, lidU: 0.16, lidL: 0.12, cheekL: 0, cheekR: 0 };
 export const EXPRESSIONS = {
   smug: { smileL: 1.0, smileR: 0.15, browOutR: 0.75, browInR: 0.15, browInL: -0.35, lidU: 0.32, lidL: 0.22, cheekL: 0.7, jaw: 0.0 },
@@ -85,6 +112,11 @@ export function headSDF(h) {
     U(sdEll(s * h.gonion[0], h.gonion[1], h.gonion[2], h.gonion[3], h.gonion[4], h.gonion[5]));
     U(sdEll(s * h.cheek[0], h.cheek[1], h.cheek[2], h.cheek[3], h.cheek[4], h.cheek[5]), h.k * 0.8);
   }
+  // optional bony structure (HEAD_HERO): mandible bars chin -> jaw angle, ramus up to the ear, zygomatic arches
+  const bar = (m, k) => { for (const sd of [-1, 1]) U(sdCap(sd * m[0], m[1], m[2], sd * m[3], m[4], m[5], m[6], m[7] ?? m[6]), k); };
+  if (h.mandible) bar(h.mandible, h.k * 1.4);
+  if (h.ramus) bar(h.ramus, h.k * 1.2);
+  if (h.zygo) bar(h.zygo, h.k * 0.7);
   const b = h.brow;
   U(sdCap(-b.halfW, b.y - b.drop, b.z - 0.006, 0, b.y, b.z, b.r * 0.9, b.r), h.k * 0.6);
   U(sdCap(b.halfW, b.y - b.drop, b.z - 0.006, 0, b.y, b.z, b.r * 0.9, b.r), h.k * 0.6);
@@ -92,7 +124,7 @@ export function headSDF(h) {
   U(sdCap(n.top[0], n.top[1], n.top[2], n.tip[0], n.tip[1], n.tip[2], n.rTop, n.rTip * 0.8), n.k);
   U(sdEll(n.tip[0], n.tip[1], n.tip[2] - 0.002, n.rTip, n.rTip * 0.9, n.rTip * 0.95), n.k);
   for (const s of [-1, 1]) U(sdEll(s * n.wing[0], n.wing[1], n.wing[2], n.rWing, n.rWing * 0.85, n.rWing), n.k * 1.2);
-  U(sdCap(...h.neck), h.k * 1.5);
+  U(sdCap(...h.neck), h.k * (h.neckBlend ?? 1.5));
   const e = h.eye;
   for (const s of [-1, 1]) S(sdEll(s * e.c[0], e.c[1] + 0.001, e.c[2] + 0.009, e.socket[0], e.socket[1], e.socket[2]), 0.006);
   if (h.hollow) { const o = h.hollow; for (const s of [-1, 1]) S(sdEll(s * o[0], o[1], o[2], o[3], o[4], o[5]), o[6]); }
@@ -141,7 +173,11 @@ export function buildHead(opts) {
   const off = h.offset || [0, 0, 0];
   const HP = new THREE.Vector3(opts.headP.x + off[0] * s, opts.headP.y + off[1] * s, opts.headP.z + off[2] * s);
   const C = h.center;
-  const toRig = (p) => [HP.x + p[0] * s, HP.y + p[1] * s, HP.z + p[2] * s];
+  // chinUp (radians, > 0 tilts the face up about the head-geometry origin): attitude baked into the rest pose
+  const cu = Math.cos(-(h.chinUp || 0)), su = Math.sin(-(h.chinUp || 0));
+  const toRig = (p) => [HP.x + p[0] * s, HP.y + (p[1] * cu - p[2] * su) * s, HP.z + (p[1] * su + p[2] * cu) * s];
+  const toRigN = (n) => [n[0], n[1] * cu - n[2] * su, n[1] * su + n[2] * cu];
+  const toRef = (p) => { const x = (p[0] - HP.x) / s, y = (p[1] - HP.y) / s, z = (p[2] - HP.z) / s; return [x, y * cu + z * su, -y * su + z * cu]; };
   const col = h.colors;
   const lod = opts.lod ?? 1;
 
@@ -211,9 +247,12 @@ export function buildHead(opts) {
     return [C[0] + d[0] * t, C[1] + d[1] * t, C[2] + d[2] * t];
   }, { wrapU: true, us, vs });
   const toRigSurface = (sr) => {
-    const pos = new Float32Array(sr.pos.length);
-    for (let k = 0; k < sr.n; k++) { const r = toRig([sr.pos[k * 3], sr.pos[k * 3 + 1], sr.pos[k * 3 + 2]]); pos[k * 3] = r[0]; pos[k * 3 + 1] = r[1]; pos[k * 3 + 2] = r[2]; }
-    return { ...sr, pos, nor: Float32Array.from(sr.nor) };
+    const pos = new Float32Array(sr.pos.length), nor = new Float32Array(sr.nor.length);
+    for (let k = 0; k < sr.n; k++) {
+      const r = toRig([sr.pos[k * 3], sr.pos[k * 3 + 1], sr.pos[k * 3 + 2]]); pos[k * 3] = r[0]; pos[k * 3 + 1] = r[1]; pos[k * 3 + 2] = r[2];
+      const q = toRigN([sr.nor[k * 3], sr.nor[k * 3 + 1], sr.nor[k * 3 + 2]]); nor[k * 3] = q[0]; nor[k * 3 + 1] = q[1]; nor[k * 3 + 2] = q[2];
+    }
+    return { ...sr, pos, nor };
   };
   const deformSurface = (sr, e, fn = deform) => {
     const pos = new Float32Array(sr.pos.length);
@@ -275,7 +314,7 @@ export function buildHead(opts) {
   out.eyeInfo = eyeSurf.map((e) => ({ E: e.E, r: e.r, sd: e.sd }));
   for (const e of eyeSurf) {
     const E = e.E, r = e.r;
-    out.eye.push({ s: e.s, part: 'eyeball', eyeUV: { cx: HP.x + E[0] * s, cy: HP.y + E[1] * s, r: r * s } });
+    out.eye.push({ s: e.s, part: 'eyeball', eyeUV: { E, r, toRef } });
   }
   const lidSurf = (sd, ex, upper) => {
     const E = [sd * e0.c[0], e0.c[1], e0.c[2]], r = e0.r;
@@ -409,7 +448,7 @@ export function buildHead(opts) {
     out.eye.push({ s: base, morphs, part: 'teeth', color: (p, u) => (Math.abs(Math.sin(u * Math.PI * 7)) < 0.12 ? 0xb8ad98 : col.teeth) });
   }
 
-  out.info = { h, sdf, s, HP, C, toRig, frontZ, expr, rayHit: (o, d, off, tMax) => rayHit(sdf, o[0], o[1], o[2], d[0], d[1], d[2], off, tMax) };
+  out.info = { h, sdf, s, HP, C, toRig, toRigN, toRef, frontZ, expr, rayHit: (o, d, off, tMax) => rayHit(sdf, o[0], o[1], o[2], d[0], d[1], d[2], off, tMax) };
   return out;
 }
 

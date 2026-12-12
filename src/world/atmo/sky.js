@@ -15,9 +15,9 @@ import { GLSL_ATMO, GLSL_NOISE, COLORS, glslVec3 as v3 } from './glsl.js';
 const C = {
   top: new THREE.Color(0.016, 0.011, 0.02), // zenith: violet near-black, never pure black
   mid: new THREE.Color(0.042, 0.027, 0.046), // mid sky, side-on/away from the eclipse: smoky mauve-violet
-  midWarm: new THREE.Color(0.10, 0.038, 0.024), // mid sky on the eclipse side: rust
+  midWarm: new THREE.Color(0.095, 0.043, 0.032), // mid sky on the eclipse side: rust-mauve
   smoke: new THREE.Color(0.017, 0.012, 0.017), // unlit smoke body
-  fire: new THREE.Color(0.40, 0.11, 0.05), // cloud base lit by fires / lava fields: oxide / rose-orange
+  fire: new THREE.Color(0.38, 0.12, 0.06), // cloud base lit by fires / lava fields: oxide / rose-orange
   fireHot: new THREE.Color(1.1, 0.40, 0.12),
   neonA: new THREE.Color(0.15, 0.03, 0.15), // cloud base over the city: magenta neon spill
   neonB: new THREE.Color(0.05, 0.05, 0.17), // ... and blue-violet districts

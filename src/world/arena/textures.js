@@ -97,7 +97,7 @@ export function makeMatTexture(renderer, size, rng, ring) {
   const px = S / W; // pixels per metre
   const inner0 = ring.apron * px, inner1 = S - ring.apron * px;
   // canvas: warm light-grey with large soft mottling
-  g.fillStyle = '#aaa39a';
+  g.fillStyle = '#a8a5a1';
   g.fillRect(0, 0, S, S);
   for (let i = 0; i < 60; i++) {
     const x = rng() * S, y = rng() * S, r = (0.4 + rng() * 2.2) * px;
@@ -237,24 +237,32 @@ export function makeApronTextures(renderer, rng) {
 }
 
 // ---------------------------------------------------------------- rooftop deck (46 m, one texture)
-// Returns { map, rough } — rough packs roughness in G (three reads .g), puddles are low roughness.
+// Returns { map, rough }. `rough` packs R = wetness (clearcoat intensity) and G = roughness (three reads
+// clearcoatMap.r, roughnessMap.g and clearcoatRoughnessMap.g): puddles are R=1/G~0.04, dry pavers R~0.2/G~0.7.
 export function makeDeckTextures(renderer, size, rng, deckSize, ringHalf) {
   const S = size;
   const c = canvas(S, S), g = c.getContext('2d');
   const r = canvas(S, S), gr = r.getContext('2d');
   const px = S / deckSize;
-  // pavers 2 m
+  // pavers 2 m, each with its own tone and dampness
   const n = Math.round(deckSize / 2);
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    const v = 40 + rng() * 16;
-    g.fillStyle = `rgb(${v + 4},${v},${v - 3})`;
+    const v = 34 + rng() * 22;
+    g.fillStyle = `rgb(${v + 5},${v + 1},${v - 2})`;
     g.fillRect(i * S / n, j * S / n, S / n, S / n);
-    const rv = 150 + rng() * 50;
-    gr.fillStyle = `rgb(${rv},${rv},${rv})`;
+    const wet = 30 + rng() * 70, rough = 140 + rng() * 70;
+    gr.fillStyle = `rgb(${wet},${rough},0)`;
     gr.fillRect(i * S / n, j * S / n, S / n, S / n);
   }
-  // joints
-  g.strokeStyle = 'rgba(8,6,6,0.9)'; gr.strokeStyle = 'rgb(230,230,230)';
+  // damp streaks across pavers (water running toward the drains at the parapet)
+  for (let i = 0; i < 40; i++) {
+    const x = rng() * S, y = rng() * S, w = (0.2 + rng() * 0.6) * px, l = (1.5 + rng() * 4) * px;
+    const vertical = rng() < 0.5;
+    gr.fillStyle = `rgba(150,90,0,${0.25 + rng() * 0.3})`;
+    gr.fillRect(x, y, vertical ? w : l, vertical ? l : w);
+  }
+  // joints: dark, rough, a bit wet (water sits in them)
+  g.strokeStyle = 'rgba(8,6,6,0.9)'; gr.strokeStyle = 'rgb(140,200,0)';
   g.lineWidth = gr.lineWidth = Math.max(1, S / 512);
   for (let i = 0; i <= n; i++) {
     const p = i * S / n;
@@ -267,7 +275,7 @@ export function makeDeckTextures(renderer, size, rng, deckSize, ringHalf) {
     gg.addColorStop(0, `rgba(10,8,8,${0.2 + rng() * 0.35})`); gg.addColorStop(1, 'rgba(10,8,8,0)');
     g.fillStyle = gg; g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
   }
-  // puddles: irregular blobs (several overlapping ellipses) — darker albedo, near-mirror roughness
+  // puddles: irregular blobs (overlapping ellipses) — darker albedo, fully wet, near-mirror roughness
   const puddle = (x, y, s) => {
     for (let k = 0; k < 6; k++) {
       const ox = x + (rng() - 0.5) * s * 1.2, oy = y + (rng() - 0.5) * s * 0.8;
@@ -275,20 +283,19 @@ export function makeDeckTextures(renderer, size, rng, deckSize, ringHalf) {
       const rot = rng() * Math.PI;
       g.save(); g.translate(ox, oy); g.rotate(rot); g.scale(1, ry / rx);
       const a = g.createRadialGradient(0, 0, 0, 0, 0, rx);
-      a.addColorStop(0, 'rgba(6,5,6,0.85)'); a.addColorStop(0.75, 'rgba(6,5,6,0.7)'); a.addColorStop(1, 'rgba(6,5,6,0)');
+      a.addColorStop(0, 'rgba(5,4,5,0.85)'); a.addColorStop(0.8, 'rgba(5,4,5,0.7)'); a.addColorStop(1, 'rgba(5,4,5,0)');
       g.fillStyle = a; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill(); g.restore();
       gr.save(); gr.translate(ox, oy); gr.rotate(rot); gr.scale(1, ry / rx);
       const b = gr.createRadialGradient(0, 0, 0, 0, 0, rx);
-      b.addColorStop(0, 'rgb(8,8,8)'); b.addColorStop(0.7, 'rgb(14,14,14)'); b.addColorStop(1, 'rgba(14,14,14,0)');
+      b.addColorStop(0, 'rgb(255,6,0)'); b.addColorStop(0.82, 'rgb(255,14,0)'); b.addColorStop(1, 'rgba(255,60,0,0)');
       gr.fillStyle = b; gr.beginPath(); gr.arc(0, 0, rx, 0, Math.PI * 2); gr.fill(); gr.restore();
     }
   };
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 38; i++) {
     const x = rng() * S, y = rng() * S;
-    // keep puddles off the ring footprint (it's covered anyway)
     const wx = x / px - deckSize / 2, wz = y / px - deckSize / 2;
-    if (Math.abs(wx) < ringHalf && Math.abs(wz) < ringHalf) continue;
-    puddle(x, y, (0.6 + rng() * 1.8) * px);
+    if (Math.abs(wx) < ringHalf + 0.3 && Math.abs(wz) < ringHalf + 0.3) continue; // under the ring anyway
+    puddle(x, y, (0.6 + rng() * 1.9) * px);
   }
   // painted hazard markings around the truss leg pads (yellow/black chevrons)
   const leg = 9.6;
@@ -299,7 +306,7 @@ export function makeDeckTextures(renderer, size, rng, deckSize, ringHalf) {
     g.restore();
   }
   grain(g, S, S, rng, 10);
-  grain(gr, S, S, rng, 26);
+  grain(gr, S, S, rng, 22, false);
   const map = tex(c, { renderer });
   const rough = tex(r, { srgb: false, renderer });
   return { map, rough };
@@ -384,9 +391,9 @@ export function makeScreenTexture(renderer, rng, roster) {
   g.fillText('2 VS 2  TAG  BRAWL', half, 470);
 
   // ---- ticker strip (seamless along x)
-  g.fillStyle = '#120306'; g.fillRect(0, 512, S, 128);
-  g.fillStyle = '#b3001b'; g.fillRect(0, 512, S, 8); g.fillRect(0, 632, S, 8);
-  g.font = `64px ${FONT_COND}`; g.fillStyle = '#ffd9a0'; g.textAlign = 'left';
+  g.fillStyle = '#02101a'; g.fillRect(0, 512, S, 128);
+  g.fillStyle = '#ff2a6d'; g.fillRect(0, 512, S, 8); g.fillRect(0, 632, S, 8);
+  g.font = `64px ${FONT_COND}`; g.fillStyle = '#6ff4ff'; g.textAlign = 'left';
   const tick = 'BULLIES ROYALE  ★  LIVE FROM THE ROOF OF HELL  ★  ';
   let tx = 10;
   while (tx < S) { g.fillText(tick, tx, 578); tx += g.measureText(tick).width; }

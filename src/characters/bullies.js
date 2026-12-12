@@ -139,11 +139,16 @@ export async function createBully(id, ctx) {
 function buildModel(id, rig, ctx, meta) {
   const build = BUILDERS[id];
   if (!build) throw new Error('no builder for ' + id);
-  const C = makeCharacterContext(rig, ctx, meta);
+  const C = makeCharacterContext(rig, ctx, meta, build.layout || null);
   const res = build(C);
   const tex = C.atlas.texture(Math.min(4, ctx.renderer?.capabilities?.getMaxAnisotropy?.() || 4));
   const materials = makeMaterials(tex, { quality: C.quality, hairColor: meta.colors.hair, ...(res.materialOpts || {}) });
   const fin = finish(C, materials);
+  const st = ctx.params?.shadowtest;
+  if (st) for (const m of fin.meshes) {
+    if (st === 'none') m.castShadow = false;
+    else m.material.shadowSide = st === 'front' ? THREE.FrontSide : st === 'double' ? THREE.DoubleSide : THREE.BackSide;
+  }
   return { ...fin, props: res.props || {}, defaultExpr: res.defaultExpr, info: res.info };
 }
 

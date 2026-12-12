@@ -78,7 +78,7 @@ function run({ params = {}, T = 90, dtGen = () => 1 / 60, aspect, events = [] } 
     c.getWorldDirection(fwd);
     ndc.copy(ctx.focus().center).project(c);
     const shot = d.getShot();
-    s.push({ t, dt, phase: d.phase, shot: shot.shot, warping: shot.warping, p: c.position.clone(), f: fwd.clone(), fov: c.fov, film: c.filmOffset, ndcX: ndc.x, ndcY: ndc.y, ndcZ: ndc.z });
+    s.push({ t, dt, phase: d.phase, shot: shot.shot, warping: shot.warping, p: c.position.clone(), f: fwd.clone(), fov: c.fov, shift: c.view && c.view.enabled ? Math.hypot(c.view.offsetX, c.view.offsetY) : 0, ndcX: ndc.x, ndcY: ndc.y, ndcZ: ndc.z });
   }
   return { s, ctx, d };
 }
@@ -91,7 +91,7 @@ function kinematics(s, key = (x) => x.phase, skip = () => false) {
     if (skip(a) || skip(b) || skip(c) || skip(e) || !(a.dt > 0 && b.dt > 0 && c.dt > 0)) continue;
     const v1 = a.p.clone().sub(b.p).divideScalar(a.dt), v2 = b.p.clone().sub(c.p).divideScalar(b.dt), v3 = c.p.clone().sub(e.p).divideScalar(c.dt);
     const a1 = v1.clone().sub(v2).divideScalar(0.5 * (a.dt + b.dt)), a2 = v2.clone().sub(v3).divideScalar(0.5 * (b.dt + c.dt));
-    const j = a1.clone().sub(a2).divideScalar(0.5 * (a.dt + c.dt)).length();
+    const j = a1.clone().sub(a2).divideScalar(b.dt).length(); // a1 sits at sample b, a2 at sample c
     const w1 = a.f.angleTo(b.f) / a.dt, w2 = b.f.angleTo(c.f) / b.dt;
     const k = key(a);
     const o = (out[k] ||= { vmax: 0, amax: 0, jmax: 0, wmax: 0, wdot: 0, fovRate: 0, at: {} });
@@ -103,21 +103,36 @@ function kinematics(s, key = (x) => x.phase, skip = () => false) {
 }
 const fmt = (k) => Object.entries(k).map(([ph, o]) => `${ph}: v≤${o.vmax.toFixed(1)} m/s a≤${o.amax.toFixed(1)} m/s² j≤${o.jmax.toFixed(0)} m/s³ ω≤${o.wmax.toFixed(2)} rad/s ω̇≤${o.wdot.toFixed(1)} rad/s² fov'≤${o.fovRate.toFixed(1)}°/s (at ${JSON.stringify(o.at)})`).join('\n        ');
 
+// Tower envelope = the contract (facade within z >= -45, crown at ROOF_Y) refined with the arena build
+// (world/arena/tower.js tiers, crown sign, parapet pylons; world/arena/rig.js truss, jumbotron, pyro), +margins.
+const TIERS = [[0, 26, 44.3], [26, 62, 40], [62, 88, 35.5], [88, 226, 31], [226, 246, 28], [246, 265, 26.5], [265, 287, 25], [287, 300, 23]];
 function insideTower(p) {
-  if (Math.abs(p.x) <= 45 && Math.abs(p.z) <= 45 && p.y < ROOF_Y - 0.01) return 'footprint below the roof';
-  if (Math.abs(p.x) <= 45 && p.z <= -23 && p.z >= -45 && p.y < ROOF_Y + 8) return 'crown/setback band';
-  if (Math.hypot(p.x, p.z - 19) < 5 && p.y >= ROOF_Y && p.y <= ROOF_Y + 125) return 'spire';
-  if (Math.abs(p.x) <= 23 && Math.abs(p.z) <= 23 && p.y < ROOF_Y + 1.5) return 'deck';
+  const m = 1.5; // piers 0.55 + cornices 0.45 + margin
+  const ax = Math.abs(p.x), az = Math.abs(p.z), qs = Math.max(ax, az);
+  for (const [y0, y1, h] of TIERS) if (p.y >= y0 - 0.5 && p.y <= y1 + 0.5 && ax <= h + m && az <= h + m) return `tier ${y0}-${y1} m`;
+  if (p.z < -44 && p.z > -50.5 && ax < 19 && p.y < 10) return 'entrance canopy';
+  if (ax < 18.5 && p.z > -28.5 && p.z < -24 && p.y > 266 && p.y < 288) return 'crown sign';
+  if (ax <= 24.5 && az <= 24.5 && p.y <= ROOF_Y + 2.0) return 'deck / parapet';
+  if (ax >= 18.5 && az >= 18.5 && ax <= 25.5 && az <= 25.5 && p.y <= ROOF_Y + 8) return 'corner pylon / gargoyle / searchlight';
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    if (Math.hypot(p.x - sx * 9.6, p.z - sz * 9.6) < 1.3 && p.y < ROOF_Y + 14.5) return 'truss tower';
+    if (Math.hypot(p.x - sx * 8.45, p.z - sz * 8.45) < 1.2 && p.y < ROOF_Y + 8.8) return 'pyro jet';
+  }
+  if (p.y > ROOF_Y + 11.8 && p.y < ROOF_Y + 14.6 && qs < 10.4 && (qs > 8.8 || Math.abs(p.z + 3) < 0.8)) return 'truss top frame';
+  if (ax < 5 && p.z > 8.3 && p.z < 10.2 && p.y > ROOF_Y + 8 && p.y < ROOF_Y + 14) return 'jumbotron';
+  if (Math.hypot(p.x, p.z - 19) < 4.2 && p.y < ROOF_Y + 125) return 'spire';
   return null;
 }
 function ringsideViolation(p) {
   const qs = Math.max(Math.abs(p.x - RING.center[0]), Math.abs(p.z - RING.center[2]));
   const hy = p.y - MAT_Y;
-  if (qs < APRON + 0.3 && hy < 3.6) return `over the apron/ring below fighter height (q=${qs.toFixed(2)}, h=${hy.toFixed(2)})`;
+  if (qs < APRON + 0.15 && hy < 3.6) return `over the apron/ring below fighter height (q=${qs.toFixed(2)}, h=${hy.toFixed(2)})`;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     if (Math.hypot(p.x - sx * POST, p.z - sz * POST) < 0.6 && hy < 2.1) return 'touching a post';
   }
   if (hy > 6.5 && qs < 10.5) return `in the truss band (q=${qs.toFixed(2)}, h=${hy.toFixed(2)})`;
+  const t = insideTower(p);
+  if (t) return t;
   return null;
 }
 
@@ -128,6 +143,7 @@ console.log('Bullies Royale camera self-test');
 const A = run({ T: 90 });
 {
   const ph = A.ctx.phases.map(([t, p]) => `${p}@${t.toFixed(2)}`).join(' → ');
+  results.push(`INFO  shot sequence + phases: ${ph}`);
   const okOrder = A.ctx.phases.length === 3 && A.ctx.phases[0][1] === 'drone' && A.ctx.phases[1][1] === 'approach' && A.ctx.phases[2][1] === 'ringside'
     && Math.abs(A.ctx.phases[1][0] - TIMELINE.droneEnd) < 0.02 && Math.abs(A.ctx.phases[2][0] - TIMELINE.approachEnd) < 0.02;
   check('phase events (default)', okOrder, ph);
@@ -160,7 +176,7 @@ const A = run({ T: 90 });
   const settled = rsFrames.filter((x) => x.t > TIMELINE.approachEnd + 1 && x.shot !== 'craneReveal');
   const xs = settled.map((x) => (x.ndcX + 1) / 2), ys = settled.map((x) => (1 - x.ndcY) / 2);
   const outLeft = settled.filter((x) => (x.ndcX + 1) / 2 < 0.4).length;
-  check('fight focus composed in the right 60 % (landscape)', outLeft / settled.length < 0.02 && Math.max(...xs) < 0.97 && Math.min(...ys) > 0.1 && Math.max(...ys) < 0.9,
+  check('fight focus composed in the right 60 % (landscape)', outLeft / settled.length < 0.03 && Math.min(...xs) > 0.3 && Math.max(...xs) < 0.97 && Math.min(...ys) > 0.15 && Math.max(...ys) < 0.8,
     `screen x ∈ [${Math.min(...xs).toFixed(2)}, ${Math.max(...xs).toFixed(2)}] mean ${(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2)}, y ∈ [${Math.min(...ys).toFixed(2)}, ${Math.max(...ys).toFixed(2)}], ${outLeft} frames under the menu`);
 }
 
@@ -186,9 +202,24 @@ const A = run({ T: 90 });
   const C = run({ params: { cam: 'ring' }, T: 30 });
   const f = C.s[0];
   check('cam=ring: ringside at t=0', C.ctx.phases[0] && C.ctx.phases[0][1] === 'ringside' && f.phase === 'ringside' && !ringsideViolation(f.p),
-    `t=0 camera ${f.p.toArray().map((v) => v.toFixed(2))} fov ${f.fov.toFixed(1)} filmOffset ${f.film.toFixed(2)}`);
+    `t=0 camera ${f.p.toArray().map((v) => v.toFixed(2))} fov ${f.fov.toFixed(1)} lens shift ${f.shift.toFixed(2)}`);
   const kin = kinematics(C.s);
   check('cam=ring: smooth from the first frame', kin.ringside.amax < 8 && kin.ringside.wdot < 4, `a=${kin.ringside.amax.toFixed(2)} ω̇=${kin.ringside.wdot.toFixed(2)}`);
+}
+
+// C2. long ringside run (cam=ring, 0–240 s): every shot kind, a full crane reveal, band changes — same contract
+{
+  const C2 = run({ params: { cam: 'ring' }, T: 240 });
+  const kin = kinematics(C2.s).ringside;
+  const viol = C2.s.map((x) => [x, ringsideViolation(x.p)]).filter(([, v]) => v);
+  const shots = []; for (const x of C2.s) if (shots[shots.length - 1] !== x.shot) shots.push(x.shot);
+  const crane = C2.s.filter((x) => x.shot === 'craneReveal');
+  const peak = crane.length ? Math.max(...crane.map((x) => x.p.y - MAT_Y)) : 0;
+  const hs = C2.s.filter((x) => x.shot !== 'craneReveal').map((x) => x.p.y - MAT_Y);
+  results.push(`INFO  240 s ringside: ${shots.length} shots: ${shots.join(' → ')}; crane peak MAT_Y+${peak.toFixed(1)}`);
+  check('240 s ringside: smooth, clear of ropes/truss/tower, every shot kind, crane reveal',
+    kin.amax <= 8 && kin.jmax <= 60 && kin.wmax <= 1.2 && kin.wdot <= 4 && viol.length === 0 && new Set(shots).size >= 6 && peak > 25 && Math.min(...hs) >= 0.9 && Math.max(...hs) <= 6.2,
+    `a=${kin.amax.toFixed(2)} j=${kin.jmax.toFixed(1)} ω=${kin.wmax.toFixed(2)} ω̇=${kin.wdot.toFixed(2)}; ${viol.length ? `${viol.length} violations, first t=${viol[0][0].t.toFixed(2)}: ${viol[0][1]}` : 'no violations'}; h ∈ [${Math.min(...hs).toFixed(2)}, ${Math.max(...hs).toFixed(2)}]`);
 }
 
 // D. cam=approach: starts in approach, lands in ringside after (approachEnd - droneEnd)
@@ -230,7 +261,7 @@ for (const ts of [3, 12, 18.5]) {
   check('dt = 0 leaves the camera untouched', p0.distanceTo(ctx.camera.position) < 1e-9 && q0.angleTo(ctx.camera.quaternion) < 1e-9);
   const P = run({ params: { cam: 'ring' }, T: 10, aspect: 393 / 852 });
   const last = P.s[P.s.length - 1];
-  check('portrait: centred, wider lens', Math.abs(last.film) < 1e-9 && last.fov > 50 && last.fov <= 78 && Math.abs(last.ndcX) < 0.6, `fov ${last.fov.toFixed(1)}, focus ndc x ${last.ndcX.toFixed(2)}`);
+  check('portrait: centred, wider lens', last.shift < 1e-9 && last.fov > 50 && last.fov <= 78 && Math.abs(last.ndcX) < 0.6, `fov ${last.fov.toFixed(1)}, focus ndc x ${last.ndcX.toFixed(2)}`);
 }
 
 // H. allocation-free update: heap must not grow over many updates

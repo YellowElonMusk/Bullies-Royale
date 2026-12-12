@@ -20,7 +20,7 @@ export async function loadFonts() {
 
 /* ------------------------------------------------------------------ atlas */
 // Region layout in canvas fractions [x0, y0, x1, y1] (canvas y grows downwards).
-const LAYOUT = {
+export const LAYOUT = {
   torso: [0, 0, 1, 0.5],
   armL: [0, 0.5, 0.5, 0.75],
   armR: [0.5, 0.5, 1, 0.75],
@@ -33,21 +33,23 @@ const LAYOUT = {
 };
 
 export class Atlas {
-  constructor(size = 1024) {
+  /** @param size canvas size (px, power of two) @param layout optional region table (same format as LAYOUT, must contain 'white') */
+  constructor(size = 1024, layout = null) {
     this.size = size;
+    this.layout = layout || LAYOUT;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = size;
     this.g = this.canvas.getContext('2d');
     this.g.fillStyle = '#ffffff';
     this.g.fillRect(0, 0, size, size);
-    const r = LAYOUT.white;
+    const r = this.layout.white;
     this.white = [(r[0] + r[2]) / 2, 1 - (r[1] + r[3]) / 2];
   }
   /** Region in canvas pixels. */
-  px(name) { const r = LAYOUT[name], S = this.size; return { x: r[0] * S, y: r[1] * S, w: (r[2] - r[0]) * S, h: (r[3] - r[1]) * S }; }
+  px(name) { const r = this.layout[name], S = this.size; return { x: r[0] * S, y: r[1] * S, w: (r[2] - r[0]) * S, h: (r[3] - r[1]) * S }; }
   /** Map local (s,t) in [0,1] (t=0 bottom of the region) to atlas UV, with a small inset against bleeding. */
   uv(name, s, t, inset = 0.004) {
-    const r = LAYOUT[name];
+    const r = this.layout[name];
     const ss = inset + Math.min(1, Math.max(0, s)) * (1 - 2 * inset), tt = inset + Math.min(1, Math.max(0, t)) * (1 - 2 * inset);
     return [r[0] + ss * (r[2] - r[0]), 1 - (r[3] - tt * (r[3] - r[1]))];
   }
@@ -206,9 +208,10 @@ function makeDetail(kind) {
   const add = (n, w) => { for (let i = 0; i < hf.length; i++) hf[i] += n[i] * w; };
   let strength = 2;
   if (kind === 'cloth') {
-    add(tileNoise(S, 4, rng), 2.2); add(tileNoise(S, 8, rng), 0.9); add(tileNoise(S, 16, rng), 0.2);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) hf[y * S + x] += 0.025 * Math.sin((x / S) * Math.PI * 2 * 32) * Math.sin((y / S) * Math.PI * 2 * 32);
-    strength = 3.2;
+    // fine fabric: mostly small-scale fibre noise + a faint weave (large blotches read as stains under hard light)
+    add(tileNoise(S, 4, rng), 0.5); add(tileNoise(S, 8, rng), 0.6); add(tileNoise(S, 16, rng), 0.45); add(tileNoise(S, 64, rng), 0.25);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) hf[y * S + x] += 0.04 * Math.sin((x / S) * Math.PI * 2 * 48) * Math.sin((y / S) * Math.PI * 2 * 48);
+    strength = 2.6;
   } else if (kind === 'skin') {
     add(tileNoise(S, 8, rng), 0.6); add(tileNoise(S, 32, rng), 0.25); add(tileNoise(S, 64, rng), 0.12);
     strength = 1.6;

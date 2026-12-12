@@ -64,10 +64,14 @@ export class Table {
     let i = Math.floor(f);
     if (i > n - 2) i = n - 2;
     const u = f - i;
-    const ia = Math.max(0, i - 1) * stride, ib = i * stride, ic = (i + 1) * stride, id = Math.min(n - 1, i + 2) * stride;
+    const ib = i * stride, ic = (i + 1) * stride;
+    // beyond the ends the neighbour is extrapolated linearly (a duplicated end sample would kink the curve's
+    // second derivative inside the first/last interval: a visible jolt when a move comes to rest there)
+    const lo = i > 0, hi = i + 2 <= n - 1;
+    const ia = (i - 1) * stride, id = (i + 2) * stride;
     for (let k = 0; k < count; k++) {
-      const ch = c + k;
-      out[o + k] = cr1(data[ia + ch], data[ib + ch], data[ic + ch], data[id + ch], u);
+      const ch = c + k, vb = data[ib + ch], vc = data[ic + ch];
+      out[o + k] = cr1(lo ? data[ia + ch] : 2 * vb - vc, vb, vc, hi ? data[id + ch] : 2 * vc - vb, u);
     }
     return out;
   }

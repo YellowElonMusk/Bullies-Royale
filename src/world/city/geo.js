@@ -93,6 +93,8 @@ export class GeoBuilder {
     this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], p); // +x
     this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], p); // -x
     if (p.cap !== false) this.roof([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], p);
+    // underside (lamp heads, bridge under-lights, cantilevers seen from the street)
+    if (p.bottom) this.roof([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], { ...p, y1: p.y1 }, [0, -1, 0]);
   }
 
   // box whose roof slopes down by `drop` along x or z (Citigroup-like wedge tops)
@@ -112,7 +114,7 @@ export class GeoBuilder {
     const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
     if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
     // the slope is glazed: draw it as wall (windows) so the wedge reads as a lit glass crown
-    const rp = { ...p, k: KIND.FLOOD, col: [0.25, 0.55, 0.85], s: p.s };
+    const rp = { ...p, k: KIND.FLOOD, col: [0.05, 0.11, 0.17], s: p.s };
     this.roof(pts, rp, [nx, ny, nz]);
   }
 

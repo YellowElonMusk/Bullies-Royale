@@ -8,6 +8,35 @@ import * as THREE from 'three';
 import { JOINT_NAMES } from '../rig.js';
 import { grid, sweep, splinePath, curve, stations, chain, mixWeights, smooth, gauss, agauss, clamp, lerp, capR, spow, TAU, JI } from './kit.js';
 
+/**
+ * Arc-length table of a torso shape's horizontal section at height y over [th0, th1]:
+ * { length (m), thAt(u) -> theta with uniform arc length, uAt(theta) -> arc fraction }.
+ */
+export function arcTable(shape, y, th0, th1, inflate = 0, soften = 0, N = 160) {
+  const th = new Float64Array(N + 1), s = new Float64Array(N + 1);
+  let prev = shape(th0, y, inflate, soften);
+  th[0] = th0;
+  for (let i = 1; i <= N; i++) {
+    const t = th0 + ((th1 - th0) * i) / N, p = shape(t, y, inflate, soften);
+    s[i] = s[i - 1] + Math.hypot(p[0] - prev[0], p[2] - prev[2]);
+    th[i] = t; prev = p;
+  }
+  return {
+    length: s[N],
+    thAt(u) {
+      const target = u * s[N];
+      let i = 1;
+      while (i < N && s[i] < target) i++;
+      const f = (target - s[i - 1]) / Math.max(1e-9, s[i] - s[i - 1]);
+      return th[i - 1] + (th[i] - th[i - 1]) * clamp(f, 0, 1);
+    },
+    uAt(t) {
+      const f = ((t - th0) / (th1 - th0)) * N, i = Math.max(0, Math.min(N - 1, Math.floor(f))), fr = f - i;
+      return (s[i] + (s[i + 1] - s[i]) * fr) / s[N];
+    },
+  };
+}
+
 export class Body {
   /**
    * @param rig   createRig() result (rest pose)
@@ -149,7 +178,7 @@ export class Body {
    * Loft a torso-like surface between y0 (bottom) and y1 (top).
    * open(y) -> half-angle of a front opening (0 = closed ring). capBottom/capTop collapse the end rings.
    */
-  torsoSurface(shape, { y0, y1, rows = 34, cols = 40, inflate = 0, soften = 0, open = null, capBottom = false, capTop = false, density = null, inflateFn = null }) {
+  torsoSurface(shape, { y0, y1, rows = 34, cols = 40, inflate = 0, soften = 0, open = null, capBottom = false, capTop = false, density = null, inflateFn = null, arcU = false }) {
     const dens = density || ((y) => {
       const e = 0.004;
       const da = Math.abs(shape.A(y + e) - shape.A(y - e)) / (2 * e);
@@ -158,11 +187,16 @@ export class Body {
     const ys = stations(y0, y1, rows, dens);
     if (capBottom) ys[0] = y0;
     const closed = !open;
+    // arcU: u is proportional to arc length around each row (undistorted lettering / prints); cached per row
+    let rowY = NaN, rowT = null;
     return grid(ys.length - 1, cols, (u, y) => {
       const infl = inflate + (inflateFn ? inflateFn(y) : 0);
       let th;
-      if (closed) th = u * TAU - Math.PI; // seam at the back
-      else { const o = open(y); th = o + u * (TAU - 2 * o); }
+      const th0 = closed ? -Math.PI : open(y), th1 = closed ? Math.PI : TAU - open(y);
+      if (arcU) {
+        if (y !== rowY) { rowY = y; rowT = arcTable(shape, y, th0, th1, infl, soften); }
+        th = rowT.thAt(u);
+      } else th = th0 + u * (th1 - th0); // closed: seam at the back
       const isBot = capBottom && y === ys[0], isTop = capTop && y === ys[ys.length - 1];
       if (isBot || isTop) { const p = shape(0, y, infl, soften); return [0, y, shape.Z(y)]; }
       return shape(th, y, infl, soften);

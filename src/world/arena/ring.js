@@ -55,8 +55,9 @@ export function buildRing(ctx, kit, rng) {
           float strip = step( 0.89, vEmissiveMapUv.y );
           float u = vEmissiveMapUv.x;
           float seg = fract( u * 12.0 - uTime * 0.6 );
-          vec3 chase = mix( vec3( 1.0, 0.1, 0.35 ), vec3( 1.0, 0.55, 0.05 ), smoothstep( 0.3, 0.7, seg ) );
-          chase = mix( chase, vec3( 0.05, 0.8, 0.95 ), smoothstep( 0.75, 0.95, seg ) );
+          // cyan run with a magenta head: the cool counterweight to the red/orange world
+          vec3 chase = mix( vec3( 0.05, 0.75, 0.95 ), vec3( 1.0, 0.1, 0.4 ), smoothstep( 0.62, 0.8, seg ) );
+          chase = mix( chase, vec3( 0.05, 0.75, 0.95 ), smoothstep( 0.88, 1.0, seg ) );
           float pulse = 0.55 + 0.45 * smoothstep( 0.0, 0.25, fract( u * 3.0 + uTime * 0.25 ) );
           vec3 ledC = chase * ( 2.6 * pulse + 4.0 * uFlash );
           vec3 textC = emissiveColor.rgb * ( 1.4 + 1.5 * uFlash );
@@ -78,6 +79,11 @@ export function buildRing(ctx, kit, rng) {
     apron.name = 'arena.apron';
     apron.receiveShadow = true;
     group.add(apron);
+  }
+
+  for (let s = 0; s < 4; s++) {
+    const nx = [0, 1, 0, -1][s], nz = [-1, 0, 1, 0][s];
+    kit.pools.push({ pos: [nx * (outer + 0.35), ROOF_Y + 1.15, nz * (outer + 0.35)], color: s % 2 ? 0xff2a6d : 0x05d9e8, intensity: 6, radius: 8 });
   }
 
   // ---------------------------------------------------------------- hardware: posts, pads, steps, mat lip
@@ -160,7 +166,7 @@ export function buildRing(ctx, kit, rng) {
   // ---------------------------------------------------------------- ropes (12 tubes, one draw call)
   const ropeB = new Batch({ aRope: 1, aDir: 3 });
   const ropes = []; // { a:[x,z], b:[x,z], y, dir:[x,z] }
-  const ropeR = 0.042, ends = half - 0.12;
+  const ropeR = 0.05, ends = half - 0.12;
   for (let side = 0; side < 4; side++) {
     // side 0: -Z, 1: +X, 2: +Z, 3: -X
     const nx = [0, 1, 0, -1][side], nz = [-1, 0, 1, 0][side];
@@ -198,8 +204,8 @@ export function buildRing(ctx, kit, rng) {
           float s = vRopeUv.x;
           // black tape at the turnbuckles and the centre, spiral wrap shading along the rope
           float tape = 1.0 - step( 0.045, s ) * step( s, 0.955 ) * ( 1.0 - step( abs( s - 0.5 ), 0.012 ) );
-          float spiral = 0.5 + 0.5 * sin( ( vRopeUv.y + s * 220.0 ) * 6.2831853 );
-          diffuseColor.rgb *= mix( 0.86, 1.08, spiral );
+          float spiral = 0.5 + 0.5 * sin( ( vRopeUv.y + s * 90.0 ) * 6.2831853 );
+          diffuseColor.rgb *= mix( 0.93, 1.03, spiral );
           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.025, 0.022, 0.025 ), tape );
         }`);
   };
@@ -224,7 +230,7 @@ export function buildRing(ctx, kit, rng) {
       const px = ax + dx * s, pz = az + dz * s;
       const d = Math.hypot(pos.x - px, (pos.y - r.y) * 0.7, pos.z - pz);
       if (d > 3.2) continue;
-      const k = s0 * Math.exp(-d / 1.1) * 0.55; // initial velocity (m/s) injected into the modes
+      const k = s0 * Math.exp(-d / 1.1) * 2.4; // initial velocity (m/s): ~0.15 m deflection for a full hit
       state[i * 4 + 1] += k * Math.sin(Math.PI * s);
       state[i * 4 + 3] += k * 0.6 * Math.sin(2 * Math.PI * s);
     }
@@ -245,7 +251,7 @@ export function buildRing(ctx, kit, rng) {
       }
     }
     const A = ropeU.uRopeA.value;
-    for (let i = 0; i < 12; i++) A[i].set(state[i * 4], state[i * 4 + 2]);
+    for (let i = 0; i < 12; i++) A[i].set(Math.max(-0.3, Math.min(0.3, state[i * 4])), Math.max(-0.2, Math.min(0.2, state[i * 4 + 2])));
   }
 
   // impacts from the fight director: ropes wobble, apron LEDs flash (never the camera)
