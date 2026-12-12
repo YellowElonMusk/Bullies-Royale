@@ -11,8 +11,10 @@
 //   ?expr=smug|shout|hurt|laugh|neutral      force an expression on every bully
 //   ?charlight=1                             add a neutral 3-point light rig + room env (judging materials while
 //                                            the arena/atmosphere modules are stubs)
+//   ?stage=1[&yaw=deg]                       line the four bullies up on the mat (x = +2.4 .. -2.4, z = 0) facing -Z
+//                                            (towards a camera at -Z), rest pose unless ?pose= is given; yaw turns them
 import * as THREE from 'three';
-import { createRig, buildMannequin } from './rig.js';
+import { createRig, buildMannequin, resetPose } from './rig.js';
 import { ROSTER } from '../data/roster.js';
 import { loadFonts } from './models/textures.js';
 import { makeCharacterContext, finish, makeMaterials } from './models/assemble.js';
@@ -96,8 +98,18 @@ export async function createBully(id, ctx) {
   const blinkOff = { qb: 0.13, jock: 0.47, bosozoku: 0.71, yakuza: 0.29 }[id] ?? 0.5;
   const blinkPeriod = { qb: 3.7, jock: 4.3, bosozoku: 3.1, yakuza: 5.2 }[id] ?? 4;
 
-  // ---- debug test pose
+  // ---- debug test pose / lineup stage (both default off)
   const testPose = params.pose ? makeTestPose(params.pose, id) : null;
+  const stageX = params.stage ? ({ qb: 2.4, jock: 0.8, bosozoku: -0.8, yakuza: -2.4 }[id] ?? 0) : null;
+  const stageYaw = Math.PI + ((Number(params.yaw) || 0) * Math.PI) / 180;
+  const debugApply = (testPose || params.stage) ? () => {
+    if (params.stage) {
+      resetPose(rig);
+      rig.root.position.set(stageX, ctx.layout.MAT_Y, 0);
+      rig.root.rotation.set(0, stageYaw, 0);
+    }
+    if (testPose) applyEulerPose(rig, testPose);
+  } : null;
 
   const bully = {
     rig, root: rig.root, meta, sockets, props,
@@ -113,9 +125,11 @@ export async function createBully(id, ctx) {
       const lidAlready = Math.max(current[1] * 0.0, current[3] * 0.4, current[2] * 0.6); // hurt/laugh already squint
       current[MORPHS.length - 1] = bl * (1 - lidAlready);
       applyMorphs();
-      if (testPose && ctx.fight && !ctx.fight.__brPoseWrapped) wrapFightForTestPoses(ctx);
+      if (debugApply) {
+        if (ctx.fight) { if (!ctx.fight.__brPoseWrapped) wrapFightForTestPoses(ctx); } else debugApply();
+      }
     },
-    __applyTestPose: testPose ? () => applyEulerPose(rig, testPose) : null,
+    __applyTestPose: debugApply,
   };
 
   if (params.charlight && !debugLightsAdded) { debugLightsAdded = true; addDebugLights(ctx); }
@@ -135,13 +149,14 @@ function buildModel(id, rig, ctx, meta) {
 
 /* ------------------------------------------------------------------ debug helpers */
 const _e = new THREE.Euler();
+const _hv = new THREE.Vector3();
 function applyEulerPose(rig, pose) {
   for (const [j, r] of Object.entries(pose)) {
     if (j === 'hipsOffset') continue;
     const b = rig.joints[j];
     if (b) b.quaternion.setFromEuler(_e.set(r[0], r[1], r[2], 'XYZ'));
   }
-  if (pose.hipsOffset) rig.joints.hips.position.copy(rig.rest.hips.position).add(new THREE.Vector3().fromArray(pose.hipsOffset));
+  if (pose.hipsOffset) rig.joints.hips.position.copy(rig.rest.hips.position).add(_hv.fromArray(pose.hipsOffset));
 }
 function wrapFightForTestPoses(ctx) {
   const f = ctx.fight;
