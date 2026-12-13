@@ -398,7 +398,9 @@ export function buildHead(opts) {
     const E = [sd * e0.c[0], e0.c[1], e0.c[2]], r = e0.r;
     const ball = grid(Math.round(14 * Math.min(1, lod + 0.15)), Math.round(18 * Math.min(1, lod + 0.15)), (u, v) => {
       const a = u * TAU, l = v * Math.PI - Math.PI / 2;
-      return [E[0] + Math.cos(l) * Math.sin(a) * r, E[1] + Math.sin(l) * r, E[2] + Math.cos(l) * Math.cos(a) * r];
+      // HEAD_HERO: the outer side of the ball sinks (it stood proud of the temple at the outer eye corner)
+      const lat = Math.cos(l) * Math.sin(a) * sd, rr = h.browPaint ? r * (1 - 0.35 * smooth(0.45, 1.0, lat)) : r;
+      return [E[0] + Math.cos(l) * Math.sin(a) * rr, E[1] + Math.sin(l) * rr, E[2] + Math.cos(l) * Math.cos(a) * rr];
     }, { wrapU: true });
     eyeSurf.push({ s: toRigSurface(ball), E, r, sd });
   }
@@ -410,14 +412,18 @@ export function buildHead(opts) {
   const lidSurf = (sd, ex, upper) => {
     const E = [sd * e0.c[0], e0.c[1], e0.c[2]], r = e0.r;
     const tilt = e0.tilt * sd;
-    const nr = 10, nc = 18;
+    const nr = 10, nc = h.browPaint ? 22 : 18;
+    // HEAD_HERO: the lids run past the eye corners (+-93 deg) and meet in a canthus, so the eyeball's side never
+    // shows as a white crescent beyond an open corner in 3/4 view
+    const PH = h.browPaint ? 1.62 : 1.38;
     return grid(nr, nc, (u, v) => {
-      const phi = (u * 2 - 1) * 1.38;
-      const pn = phi / 1.38;
+      const phi = (u * 2 - 1) * PH;
+      const pn = clamp(phi / 1.38, -1, 1);
       const lidU = ex.lidU;
       let edge;
       if (upper) edge = lerp(0.62 * (1 - pn * pn) - 0.06, -0.16 + 0.05 * (1 - pn * pn), clamp(lidU, 0, 1.05)) + tilt * pn;
       else edge = lerp(-0.62 * (1 - 0.35 * pn * pn), -0.2 * (1 - 0.3 * pn * pn), clamp(ex.lidL, 0, 1)) + tilt * pn * 0.6;
+      if (h.browPaint) edge = lerp(edge, -0.17 + tilt * pn, smooth(0.6, 1.0, Math.abs(phi) / 1.38));
       const far = upper ? 1.35 : -1.25;
       // rows 0..1 round the lid margin, rows 2.. cover the eyeball
       let el, rr;
@@ -429,17 +435,32 @@ export function buildHead(opts) {
       // away from the lid margin the lid tucks under the skin (no puffy bags / hooded lumps proud of the face)
       // (the outer rows of the lower lid tuck under the socketed skin itself: its rim crossed the shell in a sawtooth)
       const tf = h.browPaint && !upper && v >= 0.5 ? sdf : sdfNS;
-      if (v >= 0.2 && tf(E[0] + dx * rr, E[1] + dy * rr, E[2] + dz * rr) > -0.0003) {
-        let a = r * 1.02, b = rr;
+      // past the corner (HEAD_HERO) every row, margin included, tucks under the temple skin
+      const beyond = h.browPaint && Math.abs(phi) > 1.3, rMin = beyond ? r * 0.75 : r * 1.02;
+      if ((v >= 0.2 || beyond) && tf(E[0] + dx * rr, E[1] + dy * rr, E[2] + dz * rr) > -0.0003) {
+        let a = rMin, b = rr;
         for (let it = 0; it < 18; it++) { const m = (a + b) / 2; if (tf(E[0] + dx * m, E[1] + dy * m, E[2] + dz * m) > -0.0003) b = m; else a = m; }
-        rr = Math.max(r * 1.02, a);
+        rr = Math.max(rMin, a);
       }
       return [E[0] + dx * rr, E[1] + dy * rr, E[2] + dz * rr];
     }, { vs: Array.from({ length: nr + 1 }, (_, i) => i / nr), orient: 'none' });
   };
   for (const sd of [1, -1]) {
     for (const upper of [true, false]) {
-      const build = (ex) => { const g = lidSurf(sd, ex, upper); ensureOutward(g, [sd * e0.c[0], e0.c[1], e0.c[2]]); return toRigSurface(g); };
+      const build = (ex) => {
+        const g = lidSurf(sd, ex, upper); ensureOutward(g, [sd * e0.c[0], e0.c[1], e0.c[2]]);
+        // away from the margin the lid shades like the face around it (its own sphere normals drew a ring round the eye)
+        if (h.browPaint) for (let k = 0; k < g.n; k++) {
+          const w = smooth(0.22, 0.55, g.uv[k * 2 + 1]);
+          if (w <= 0) continue;
+          const x = g.pos[k * 3], y = g.pos[k * 3 + 1], z = g.pos[k * 3 + 2], ep = 0.0008;
+          let gx = sdfNS(x + ep, y, z) - sdfNS(x - ep, y, z), gy = sdfNS(x, y + ep, z) - sdfNS(x, y - ep, z), gz = sdfNS(x, y, z + ep) - sdfNS(x, y, z - ep);
+          const gl = Math.hypot(gx, gy, gz) || 1;
+          let nx = lerp(g.nor[k * 3], gx / gl, w), ny = lerp(g.nor[k * 3 + 1], gy / gl, w), nz = lerp(g.nor[k * 3 + 2], gz / gl, w);
+          const l = Math.hypot(nx, ny, nz) || 1; g.nor[k * 3] = nx / l; g.nor[k * 3 + 1] = ny / l; g.nor[k * 3 + 2] = nz / l;
+        }
+        return toRigSurface(g);
+      };
       const base = build(neutral);
       const morphs = {};
       for (const m of MORPHS) morphs[m] = build(expr[m]);

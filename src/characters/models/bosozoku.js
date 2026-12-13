@@ -212,6 +212,9 @@ export function buildBosozoku(C) {
     head: {
       ...HEAD_HERO,
       scale: 1.04, chinUp: 0.13,
+      // slimmer neck stub, raked back against the chin-up tilt: the default one poked out of his thin neck under the
+      // chin as a small dark tab
+      neck: [0, -0.01, -0.022, 0, -0.1, -0.036, 0.036],
 
       eye: { ...HEAD_HERO.eye, tilt: 0.09 },
       browShape: { inner: [0.011, 0.0735], mid: [0.034, 0.078], outer: [0.057, 0.0765], thick: 0.0042, depth: 0.0028, taper: 0.55 },
@@ -233,17 +236,17 @@ export function buildBosozoku(C) {
   {
     const FRAME = 0x111114;
     const lens = (sd) => {
-      const phi = sd * 0.34, lat = 1.0;
+      const phi = sd * 0.37, lat = 0.9;
       const d = dir(phi, lat);
       const P = onHair(d, 0.0);
-      // lens plane: X across the face (horizontal), normal tipped from the scalp normal towards forward-up
-      // pushed back: the lenses rest on the hair (normal ~ the scalp normal, tipped a little forward)
-      let n = [d[0], d[1] + 0.1, d[2] + 0.32]; const nl = Math.hypot(...n); n = n.map((c) => c / nl);
+      // lens plane: X across the face (horizontal); pushed up onto the front of the hair, the lenses face
+      // forward-up (~55 deg) like the sheet, so from ringside they read as two dark lenses, not a thin black line
+      let n = [d[0] * 0.5, 0.78, 0.62]; const nl = Math.hypot(...n); n = n.map((c) => c / nl);
       let X = [Math.cos(phi), 0, -Math.sin(phi)]; // +X across; pt() mirrors x by sd (outer edge = th 0 on both)
       const xd = X[0] * n[0] + X[2] * n[2]; X = [X[0] - n[0] * xd, X[1] - n[1] * xd, X[2] - n[2] * xd]; const xl = Math.hypot(...X); X = X.map((c) => c / xl);
       const Y = [n[1] * X[2] - n[2] * X[1], n[2] * X[0] - n[0] * X[2], n[0] * X[1] - n[1] * X[0]];
-      const a = 0.027, b = 0.019;
-      const C2 = [P[0] + n[0] * 0.006, P[1] + n[1] * 0.006, P[2] + n[2] * 0.006];
+      const a = 0.03, b = 0.021;
+      const C2 = [P[0] + n[0] * 0.009, P[1] + n[1] * 0.009, P[2] + n[2] * 0.009]; // resting on the fringe roots
       const pt = (th, s, lift = 0) => {
         const c = Math.cos(th), sn = Math.sin(th);
         const r = 1 / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(sn), 4), 0.25); // superellipse
@@ -264,7 +267,7 @@ export function buildBosozoku(C) {
     for (const [sd, l] of [[1, lL], [-1, lR]]) {
       const tp = [l.outer];
       // arms run back along the sides and tuck into the hair above the ears
-      for (let i = 1; i <= 5; i++) { const f = i / 5; tp.push(onHair(dir(sd * lerp(0.78, 1.8, f), lerp(0.9, 0.56, f)), lerp(0.003, -0.007, f * f))); }
+      for (let i = 1; i <= 5; i++) { const f = i / 5; tp.push(onHair(dir(sd * lerp(0.82, 1.8, f), lerp(0.84, 0.56, f)), lerp(0.004, -0.008, Math.sqrt(f)))); }
       B.metal.add(refToRig(info, sweep(14, 5, splinePath(tp), () => [0.002, 0.0035], { up0: [0, 1, 0] })), { color: FRAME, weights: W });
     }
   }
@@ -331,7 +334,7 @@ function buildBzHair(C, info) {
   const { B } = C;
   const W = rigid('head');
   // sheet: bleached blond, spiky and textured all over (not a smooth helmet), dark roots showing through
-  const ROOT = 0x2e2015, BASE = 0x8a6a3c, MID = 0xc29a55, TIP = 0xead08f;
+  const ROOT = 0x2e2015, BASE = 0x7c5a30, MID = 0xb98c4a, TIP = 0xdcba78; // honey/golden bleach (sheet), not platinum
   const HL = [[0, 0.76], [0.4, 0.8], [0.8, 0.66], [1.1, 0.4], [1.3, 0.08], [1.45, -0.2], [1.62, -0.26], [1.8, -0.12], [2.15, -0.3], [2.5, -0.62], [2.85, -0.82], [Math.PI, -0.88]];
   const mass = (x, y, z) => sminH(sdEllipsoid(0, 0.122, -0.012, 0.094, 0.078, 0.106, 0.12)(x, y, z), sdEllipsoid(0, 0.06, -0.05, 0.09, 0.07, 0.08)(x, y, z), 0.03);
   const baseOff = 0.011, kBlend = 0.035;
@@ -358,7 +361,7 @@ function buildBzHair(C, info) {
     return mixHex(c, ROOT, Math.min(0.85, 0.75 * part + 0.55 * Math.pow(1 - val, 1.5)));
   };
   B.hair.add(refToRig(info, cap), { color: capCol, weights: W, detail: 14 });
-  const sCol = (p, u, v) => (v < 0.22 ? mixHex(ROOT, BASE, v / 0.22) : mixHex(MID, TIP, smooth(0.25, 0.95, v) * 0.9));
+  const sCol = (p, u, v) => (v < 0.22 ? mixHex(ROOT, BASE, v / 0.22) : mixHex(MID, TIP, smooth(0.25, 0.95, v) * 0.75));
   const add = (phi, lat, o) => B.hair.add(refToRig(info, spike(info, phi, lat, { rootOff: 0.002, rows: 7, cols: 5, ...o })), { color: sCol, weights: W, detail: 14 });
   // fringe: messy strands falling to the brows, parted slightly off-centre
   for (let i = 0; i < 10; i++) {
@@ -373,9 +376,10 @@ function buildBzHair(C, info) {
     }
   }
   // back: long layered nape (wolf-cut tail), flicking out at the ends
-  for (let i = 0; i < 11; i++) {
-    const phi = Math.PI + lerp(-0.9, 0.9, i / 10), lat = (i % 2 ? 0.45 : 0.15) + (rng() - 0.5) * 0.1;
-    add(phi, lat, { len: 0.1 + rng() * 0.035, w: 0.03 + rng() * 0.006, t: 0.005, heading: [0.3, -1, -0.12, 0], bend: [Math.sin(phi) * 0.3, -0.2, -0.6], bendAmt: 0.35 });
+  // (two staggered rows, uneven lengths and widths: one even row of equal points read as a fringe of teeth)
+  for (let i = 0; i < 15; i++) {
+    const row = i % 3, phi = Math.PI + lerp(-0.95, 0.95, i / 14) + (rng() - 0.5) * 0.1, lat = [0.5, 0.28, 0.08][row] + (rng() - 0.5) * 0.12;
+    add(phi, lat, { len: [0.07, 0.09, 0.105][row] + rng() * 0.04, w: 0.024 + rng() * 0.012, t: 0.005, rows: 6, heading: [0.3, -1, -0.12, 0], bend: [Math.sin(phi) * 0.35, -0.15, -0.65], bendAmt: 0.3 + rng() * 0.15 });
   }
   // spikes all over the top, crown and back: stiff tufts standing out of the mass and swept back, so the outline
   // is broken everywhere (kept clear of the sunglasses resting on the front of the hair)
@@ -388,9 +392,17 @@ function buildBzHair(C, info) {
     if (Math.abs(phi) < 0.8 && lat > 0.75 && lat < 1.2) continue; // sunglasses
     if (Math.abs(phi) < 0.75 && lat < 0.95) continue; // fringe zone
     n++;
-    const back = -0.45 - 0.3 * Math.cos(phi);
-    // flat tufts laid back along the mass with the tips lifting, not cones standing out (that read as a hedgehog)
-    add(phi, lat, { len: 0.04 + rng() * 0.025, w: 0.024 + rng() * 0.008, t: 0.0042, rootOff: 0.004, heading: [0.55, 0.05, back * 1.4, 0], bend: [Math.sin(phi) * 0.2, -0.35, -0.5], bendAmt: 0.25 + rng() * 0.15, rows: 5, cols: 4 });
+    // layered shingles: rooted on the hair mass (not the scalp under it), lying along it — down toward the nape and
+    // the ears, straight back over the top — with only the tips flicking out. Tufts standing off the scalp normal
+    // read as a crown of spikes on a bald dome from behind.
+    const d0 = dir(phi, lat);
+    const tDown = [Math.sin(lat) * Math.sin(phi), -Math.cos(lat), Math.sin(lat) * Math.cos(phi)];
+    const top = smooth(1.1, 1.45, lat);
+    let fl = [lerp(tDown[0], 0, top), lerp(tDown[1], -0.25, top), lerp(tDown[2], -1, top)];
+    const fll = Math.hypot(fl[0], fl[1], fl[2]) || 1; fl = fl.map((c) => c / fll);
+    const tH = rayHit(hairSDF, C0[0], C0[1], C0[2], d0[0], d0[1], d0[2], 0, 0.42), tS = info.rayHit(C0, d0, 0);
+    const rootOff = Math.max(0.002, tH - tS - 0.006);
+    add(phi, lat, { len: 0.05 + rng() * 0.03, w: 0.026 + rng() * 0.008, t: 0.0042, rootOff, heading: [0.32, fl[1] * 0.95, fl[2] * 0.95, fl[0] * 0.95], bend: [d0[0], d0[1] * 0.6, d0[2]], bendAmt: 0.28 + rng() * 0.2, rows: 5, cols: 4 });
   }
   return hairSDF;
 }
@@ -424,12 +436,15 @@ function paintBzFace(g, w, h, uvAt) {
     g.fillStyle = gr; g.fillRect(ex - 10 * fs, ey - 10 * fs, 20 * fs, 20 * fs);
   }
   for (let i = 0; i < 40; i++) {
-    const [x, y] = uvAt((rnd() - 0.5) * 0.1, -0.01 + (rnd() - 0.5) * 0.07, 0.09);
+    const [x, y] = uvAt((rnd() - 0.5) * 0.1, -0.005 + (rnd() - 0.5) * 0.05, 0.09); // stays above the chin line (the tile smears below it)
     g.fillStyle = `rgba(120,70,50,${(0.08 + rnd() * 0.12).toFixed(2)})`;
     g.beginPath(); g.arc(x, y, (0.4 + rnd() * 0.7) * fs, 0, TAU); g.fill();
   }
-  const [cx, cy] = uvAt(-0.012, -0.044, 0.08);
-  g.fillStyle = 'rgba(150,60,50,0.35)'; g.fillRect(cx - 2 * fs, cy - 1 * fs, 5 * fs, 2 * fs);
+  // chin graze sits on the front of the chin (at the chin line it stretched into a dark tab under the jaw)
+  const [cx, cy] = uvAt(-0.012, -0.03, 0.08);
+  const cg = g.createRadialGradient(cx, cy, 0, cx, cy, 3 * fs);
+  cg.addColorStop(0, 'rgba(150,60,50,0.3)'); cg.addColorStop(1, 'rgba(150,60,50,0)');
+  g.fillStyle = cg; g.fillRect(cx - 3 * fs, cy - 3 * fs, 6 * fs, 6 * fs);
 }
 
 function paintBase(A, { base, y0, yN, L, k, TANK, TROUSER, SKIN, yB0, yB1 }) {

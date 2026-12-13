@@ -109,7 +109,8 @@ export function buildJock(C) {
     const ss = shell(sh, 0.006 * k, { rimV0: true, rimV1: false, rimU: false });
     const shortsCol = (p, u, v) => (Math.abs(u - 0.75) < 0.018 ? CRIM : GREY);
     B.cloth.add(ss.outer, { color: shortsCol, weights: lW, detail: 4 });
-    B.cloth.add(ss.inner, { color: 0x3a3b40, weights: lW, detail: 4 });
+    // lining: only the hem shows it dark; near the top it is seen through the crotch gap and read as a black wedge
+    B.cloth.add(ss.inner, { color: (p) => (p[1] > shortBot + 0.08 * k ? shade(GREY, -0.18) : 0x3a3b40), weights: lW, detail: 4 });
     // bare leg from inside the shorts to inside the sock
     const leg = body.limb(sd, { cx: L.hipX, topY: shortBot + 0.12 * k, botY: sockTop - 0.04 * k, rows: 26, cols: 22, capTop: 0.02 * k, capBot: 0.02 * k, radius: legR });
     B.skin.add(leg, { color: SKIN, weights: lW, detail: 6 });

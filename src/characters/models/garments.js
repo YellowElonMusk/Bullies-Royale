@@ -263,11 +263,11 @@ export function chenille(g, text, x, y, size, { fill, border, outline, font = BL
   g.strokeStyle = hex(shade(border, -0.35)); g.lineWidth = size * 0.11; g.strokeText(text, x, y);
   g.strokeStyle = hex(border); g.lineWidth = size * 0.075; g.strokeText(text, x, y);
   g.fillStyle = hex(fill); g.fillText(text, x, y);
-  // felt shading: darker towards the bottom, lighter top
-  g.globalCompositeOperation = 'source-atop';
+  // felt shading: darker towards the bottom, lighter top — drawn as the glyphs themselves (a source-atop rect on the
+  // opaque atlas shaded the whole box behind the letter: light boxes/fans on the jacket)
   const gr = g.createLinearGradient(0, y - size * 0.5, 0, y + size * 0.5);
   gr.addColorStop(0, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(60,40,20,0.22)');
-  g.fillStyle = gr; g.fillRect(x - size * 3, y - size, size * 6, size * 2);
+  g.fillStyle = gr; g.fillText(text, x, y);
   g.restore();
   // fuzz: tiny random flecks around the felt
   const rng = makeRng(seed);

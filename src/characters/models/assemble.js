@@ -3,7 +3,7 @@
 // THREE.Skeleton (bone texture uploaded once per frame per character).
 import * as THREE from 'three';
 import { JOINT_NAMES } from '../rig.js';
-import { MeshBuilder, rigid, computeNormals, smooth } from './kit.js';
+import { MeshBuilder, rigid, computeNormals, smooth, lerp } from './kit.js';
 import { Body } from './body.js';
 import { Atlas } from './textures.js';
 import { makeMaterials } from './materials.js';
@@ -34,7 +34,10 @@ export function addHead(C, opts) {
   const faceUV = (u, v, p) => { const q = head.info.toRef(p); const t = faceTileUV(q[0], q[1], q[2]); return A.uv('face', t[0], t[1], 0.01); };
   // detail normal map on the head: a smooth cylindrical projection (arc length along the ray-cast grid jumps beside
   // the nose and smeared the skin grain into streaks under the key light)
-  const faceDetail = (x, y, z) => { const q = head.info.toRef([x, y, z]); return [Math.atan2(q[0], q[2] - 0.01) * 0.085, q[1]]; };
+  // HEAD_HERO heads get no skin grain at all (constant uv1 -> zero derivatives -> the normal map is a no-op): any
+  // single projection stretches beside the nose and the grain read as a pale smear in 3/4 view
+  const hero = !!head.info.h.browPaint;
+  const faceDetail = hero ? () => [0, 0] : (x, y, z) => { const q = head.info.toRef([x, y, z]); return [Math.atan2(q[0], q[2] - 0.01) * 0.085, q[1]]; };
   for (const it of head.skin) C.B.skin.add(it.s, { color: it.color, morphs: it.morphs, weights: W, uv: it.faceUV ? faceUV : null, detailUV: it.faceUV ? faceDetail : null, detail: 6 });
   for (const it of head.eye) {
     const e = it.eyeUV;
@@ -88,5 +91,20 @@ export function tuckUnderHead(info, s, { y0 = -0.07, y1 = -0.035, depth = 0.003 
     s.pos[k * 3] = r[0]; s.pos[k * 3 + 1] = r[1]; s.pos[k * 3 + 2] = r[2];
   }
   computeNormals(s);
+  // where the neck meets the jaw it takes the head's shading normal, so the (coarse) intersection line under the jaw
+  // doesn't read as a jagged light/dark seam
+  for (let k = 0; k < s.n; k++) {
+    const q = info.toRef([s.pos[k * 3], s.pos[k * 3 + 1], s.pos[k * 3 + 2]]);
+    const f = smooth(y0 - 0.03, y0 + 0.01, q[1]);
+    if (f <= 0) continue;
+    const d = sdf(q[0], q[1], q[2]);
+    const w = f * (1 - smooth(0.0, 0.012, d));
+    if (w <= 0) continue;
+    let gx = sdf(q[0] + ep, q[1], q[2]) - sdf(q[0] - ep, q[1], q[2]), gy = sdf(q[0], q[1] + ep, q[2]) - sdf(q[0], q[1] - ep, q[2]), gz = sdf(q[0], q[1], q[2] + ep) - sdf(q[0], q[1], q[2] - ep);
+    const gl = Math.hypot(gx, gy, gz) || 1;
+    const n = info.toRigN([gx / gl, gy / gl, gz / gl]);
+    let nx = lerp(s.nor[k * 3], n[0], w), ny = lerp(s.nor[k * 3 + 1], n[1], w), nz = lerp(s.nor[k * 3 + 2], n[2], w);
+    const l = Math.hypot(nx, ny, nz) || 1; s.nor[k * 3] = nx / l; s.nor[k * 3 + 1] = ny / l; s.nor[k * 3 + 2] = nz / l;
+  }
   return s;
 }

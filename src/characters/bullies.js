@@ -15,7 +15,7 @@
 //                                            (towards a camera at -Z), rest pose unless ?pose= is given; yaw turns them
 //   ?hidemat=hair,satin                      hide material families (inspection of what sits underneath)
 import * as THREE from 'three';
-import { createRig, buildMannequin, resetPose } from './rig.js';
+import { createRig, buildMannequin, resetPose, JOINT_NAMES } from './rig.js';
 import { ROSTER } from '../data/roster.js';
 import { loadFonts } from './models/textures.js';
 import { makeCharacterContext, finish, makeMaterials } from './models/assemble.js';
@@ -151,6 +151,8 @@ function buildModel(id, rig, ctx, meta) {
   const tex = C.atlas.texture(Math.min(4, ctx.renderer?.capabilities?.getMaxAnisotropy?.() || 4));
   const materials = makeMaterials(tex, { quality: C.quality, hairColor: meta.colors.hair, ...(res.materialOpts || {}) });
   const fin = finish(C, materials);
+  // dressed body depth, measured on the built meshes (rig.js untouched; the animator's floor clamp can read it)
+  rig.dims.bodyDepth = measureBodyDepth(rig, fin.meshes);
   // optional emissive bits (cigarette ember): own unlit material, same skeleton, flickered in update()
   if (res.glow && res.glow.parts.length) {
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false, map: null });
@@ -169,6 +171,44 @@ function buildModel(id, rig, ctx, meta) {
   const hm = ctx.params?.hidemat;
   if (hm) for (const m of fin.meshes) if (String(hm).split(',').some((k) => m.material.name === 'bully-' + k)) m.visible = false;
   return { ...fin, props: res.props || {}, defaultExpr: res.defaultExpr, info: res.info };
+}
+
+/**
+ * Dressed half-depths (metres, rest pose) of the parts the animator keeps above the mat: for hips / spine / chest the
+ * furthest front and back cloth or skin surface along the body's facing axis (z) from that joint, over the vertices it
+ * dominates (the hips band also takes the upper thighs: wide trousers, pants pads); for the head the furthest
+ * surface above the skull base (hair, cap, glasses) from the head centre the animator uses (0, 0.1k, 0.01k in head space).
+ * -> { hips: {front, back, max}, spine: {...}, chest: {...}, head: {max} }
+ */
+function measureBodyDepth(rig, meshes) {
+  rig.root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(rig.root.matrixWorld).invert();
+  const jp = (n) => new THREE.Vector3().setFromMatrixPosition(rig.joints[n].matrixWorld).applyMatrix4(inv);
+  const k = rig.dims.height / 1.9;
+  const J = { hips: jp('hips'), spine: jp('spine'), chest: jp('chest') };
+  const headC = new THREE.Vector3(0, 0.1 * k, 0.01 * k).applyMatrix4(rig.joints.head.matrixWorld).applyMatrix4(inv);
+  const idx = Object.fromEntries(JOINT_NAMES.map((n, i) => [n, i]));
+  const thighs = new Set([idx.thighL, idx.thighR]);
+  const out = { hips: { front: 0, back: 0 }, spine: { front: 0, back: 0 }, chest: { front: 0, back: 0 }, head: { max: 0 } };
+  const yHipJ = jp('thighL').y, yHead = jp('head').y; // head: skull, hair, cap, glasses (not the neck stub below the pivot)
+  for (const m of meshes) {
+    const g = m.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
+    if (!P || !SI || !SW || m.material?.name === 'bully-glow') continue;
+    for (let i = 0; i < P.count; i++) {
+      let best = -1, bw = -1;
+      for (let c = 0; c < 4; c++) { const w = SW.getComponent(i, c); if (w > bw) { bw = w; best = SI.getComponent(i, c); } }
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      let part = best === idx.hips ? 'hips' : best === idx.spine ? 'spine' : best === idx.chest ? 'chest' : best === idx.head ? 'head' : null;
+      if (!part && thighs.has(best) && y > yHipJ - 0.22 * k) part = 'hips';
+      if (!part) continue;
+      if (part === 'head') { if (y > yHead) out.head.max = Math.max(out.head.max, Math.hypot(x - headC.x, y - headC.y, z - headC.z)); continue; }
+      const dz = z - J[part].z, o = out[part];
+      if (dz > o.front) o.front = dz; else if (-dz > o.back) o.back = -dz;
+    }
+  }
+  for (const n of ['hips', 'spine', 'chest']) { const o = out[n]; o.front = +o.front.toFixed(3); o.back = +o.back.toFixed(3); o.max = Math.max(o.front, o.back); }
+  out.head.max = +out.head.max.toFixed(3);
+  return out;
 }
 
 /* ------------------------------------------------------------------ debug helpers */

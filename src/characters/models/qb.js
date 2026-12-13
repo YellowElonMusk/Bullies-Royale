@@ -32,8 +32,8 @@ export function buildQB(C) {
   const { body, B, atlas: A, L, k, meta } = C;
   const col = meta.colors;
   const NAVY = col.primary, CREAM = col.secondary, SKIN = col.skin, WHITE = 0xf1eee6;
-  const PANTS = 0xcdc3ab; // dirty cream (sheet: off-white football pants, a shade darker than the leather)
-  const LEATHER = 0xd8c7a3; // cream leather, a touch warmer/darker than the knit cream so it reads as hide
+  const PANTS = 0xc6bca6; // dirty cream (sheet: off-white football pants, a shade darker than the leather)
+  const LEATHER = 0xd2b98e; // tan-cream leather, a touch warmer/darker than the knit cream so it reads as hide
   const cY = L.clavY;
 
   // ------------------------------------------------------------------ base torso: jersey (navy) tucked into the pants
@@ -57,8 +57,9 @@ export function buildQB(C) {
   const ribCuff = stripes(NAVY, [[0.5, 0.6, CREAM], [0.7, 0.8, CREAM]]);
   const J = varsityJacket(C, {
     keys: {
-      a: [[L.hipY, 0.21], [L.hipY + 0.1 * k, 0.222], [L.waistY, 0.234], [L.pecY - 0.1 * k, 0.248], [L.pecY, 0.262], [L.armpitY, 0.276], [cY - 0.04 * k, 0.292],
-        [cY, 0.286], [cY + 0.03 * k, 0.24], [cY + 0.055 * k, 0.155], [cY + 0.075 * k, 0.094]],
+      // shoulders slope from the collar into the sleeve caps (a flat top with square corners read as football pads)
+      a: [[L.hipY, 0.21], [L.hipY + 0.1 * k, 0.222], [L.waistY, 0.234], [L.pecY - 0.1 * k, 0.248], [L.pecY, 0.262], [L.armpitY, 0.274], [cY - 0.04 * k, 0.282],
+        [cY, 0.268], [cY + 0.03 * k, 0.205], [cY + 0.055 * k, 0.14], [cY + 0.075 * k, 0.094]],
       b: [[L.hipY, 0.144], [L.hipY + 0.1 * k, 0.152], [L.waistY, 0.158], [L.pecY - 0.1 * k, 0.16], [L.pecY, 0.166], [L.armpitY, 0.16], [cY - 0.04 * k, 0.148],
         [cY, 0.136], [cY + 0.03 * k, 0.118], [cY + 0.055 * k, 0.098], [cY + 0.075 * k, 0.086]],
       zc: [[L.hipY, 0.004], [L.waistY, 0.02], [L.pecY, 0.024], [cY, -0.01], [cY + 0.075 * k, -0.022]],
@@ -73,7 +74,7 @@ export function buildQB(C) {
     rib: { hem: rib, collar: stripes(NAVY, [[0.18, 0.3, CREAM], [0.42, 0.54, CREAM]]), cuff: ribCuff },
     collarH: 0.042 * k, collarEdgeH: 0.03,
     snaps: { n: 5, color: 0xc9a25a, inset: 0.065 },
-    sleeve: { family: 'leather', regionL: 'armL', regionR: 'armR', armR, fit: 0.92, ease: 0.024, bunch: 0.014, top: 0.03, cap: 0.075, cuffLen: 0.07, detail: 4, dx: -0.006 },
+    sleeve: { family: 'leather', regionL: 'armL', regionR: 'armR', armR, fit: 0.92, ease: 0.024, bunch: 0.014, top: 0.012, cap: 0.085, cuffLen: 0.07, detail: 4, dx: -0.006 },
     skin: SKIN,
     hand: { scale: 1.18, curl: 0.8 },
   });
@@ -155,7 +156,7 @@ export function buildQB(C) {
   }
 
   // ------------------------------------------------------------------ neck
-  const neckS = body.neckSurface({ r0: 0.076, r1: 0.066, rTop: 0.06, rows: 16, cols: 28 });
+  const neckS = body.neckSurface({ r0: 0.078, r1: 0.071, rTop: 0.064, rows: 16, cols: 28 }); // athlete's neck (sheet: nearly jaw-wide)
   B.skin.add(neckS, { color: SKIN, weights: body.neckWeights(), detail: 6 });
 
   // ------------------------------------------------------------------ head: square jaw, heavy brow, straight nose, hooded eyes
@@ -163,7 +164,12 @@ export function buildQB(C) {
     head: {
       ...HEAD_HERO,
       scale: 1.07, chinUp: 0.12,
-      ear: { c: [0.077, 0.05, -0.014], scale: 1.0 },
+      // square jaw (sheet): a wider lower-face mass, mandible and chin, so the face doesn't taper into a long V
+      jaw: [0, -0.006, 0.03, 0.05, 0.042, 0.055],
+      mandible: [0.017, -0.034, 0.062, 0.05, -0.022, -0.012, 0.012, 0.013],
+      gonion: [0.047, -0.01, -0.004, 0.016, 0.032, 0.03],
+      chin: [0, -0.031, 0.064, 0.026, 0.017, 0.019],
+      ear: { c: [0.077, 0.05, -0.014], scale: 0.95 },
       colors: { skin: SKIN, lip: 0xb06a5c, brow: 0x8a6436, lid: 0xd8a283 },
     },
     expr: {
@@ -295,13 +301,7 @@ function paintQBFace(g, w, h, uvAt) {
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.strokeStyle = 'rgba(140,50,40,0.45)'; g.lineWidth = 1;
   for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(sx - 8 + i * 2, sy - 4 + i); g.lineTo(sx - 2 + i * 2, sy + 3 + i * 0.6); g.stroke(); }
-  // bridge-of-nose nick
-  // (a thin feathered scratch, not a sticker rectangle)
-  const [nx, ny] = uvAt(0.006, 0.058, 0.1);
-  g.save(); g.lineCap = 'round';
-  g.strokeStyle = 'rgba(150,60,48,0.22)'; g.lineWidth = 2.2 * fs; g.beginPath(); g.moveTo(nx - 2.5 * fs, ny - 1.2 * fs); g.lineTo(nx + 2.5 * fs, ny + 0.6 * fs); g.stroke();
-  g.strokeStyle = 'rgba(140,45,38,0.45)'; g.lineWidth = 0.7 * fs; g.beginPath(); g.moveTo(nx - 2 * fs, ny - 1 * fs); g.lineTo(nx + 2 * fs, ny + 0.5 * fs); g.stroke();
-  g.restore();
+  // (no nick on the nose bridge: the cylindrical face tile stretches beside the nose and smeared it into a streak)
   // light stubble shadow on the jaw, under-lip shadow
   const [jx, jy] = uvAt(0, -0.035);
   gr = g.createRadialGradient(jx, jy, w * 0.02, jx, jy, w * 0.3);
@@ -328,6 +328,32 @@ function paintBase(A, { base, y0, y1, L, k, NAVY, CREAM, WHITE, PANTS, yBelt0, y
     g.fillStyle = hex(PANTS); g.fillRect(0, Y(yJ), w, h - Y(yJ));
     speckle(g, w, h, 31, 4000, 0.06);
     at(0, L.crotchY + 0.06 * k, (g) => { dirt(g, 0, 0, 0.12, 0.06, { seed: 3, alpha: 0.3 }); });
+    // seat (back, th = +-PI = the tile's two edges): centre seam, gluteal folds, side shading and grime — from behind
+    // it read as one smooth cream mass
+    {
+      const yS = Y(yBelt0), yC = Y(L.crotchY + 0.01 * k);
+      for (const [x0, x1] of [[0, w * 0.05], [w, w * 0.95]]) {
+        const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, 'rgba(70,55,38,0.32)'); gr.addColorStop(1, 'rgba(70,55,38,0)');
+        g.fillStyle = gr; g.fillRect(Math.min(x0, x1), yS, Math.abs(x1 - x0), h - yS);
+      }
+      g.strokeStyle = 'rgba(70,55,38,0.6)'; g.lineWidth = 2;
+      for (const x of [1, w - 1]) { g.beginPath(); g.moveTo(x, yS); g.lineTo(x, h); g.stroke(); }
+      for (const sd of [-1, 1]) {
+        at(sd * (Math.PI - 0.36), L.crotchY + 0.035 * k, (g) => {
+          g.save(); g.scale(1, 0.28);
+          const gr = g.createRadialGradient(0, 0, 0, 0, 0, 0.085 * k); gr.addColorStop(0, 'rgba(70,55,38,0.38)'); gr.addColorStop(1, 'rgba(70,55,38,0)');
+          g.fillStyle = gr; g.fillRect(-0.09 * k, -0.09 * k, 0.18 * k, 0.18 * k); g.restore();
+        });
+        at(sd * (Math.PI - 0.4), L.crotchY + 0.1 * k, (g) => dirt(g, 0, 0, 0.07, 0.05, { seed: 5 + sd, count: 10, alpha: 0.32 }));
+        // hips turning away
+        at(sd * 1.55, (yBelt0 + L.crotchY) / 2, (g) => {
+          g.save(); g.scale(1, 2.4);
+          const gr = g.createRadialGradient(0, 0, 0, 0, 0, 0.05 * k); gr.addColorStop(0, 'rgba(70,55,38,0.18)'); gr.addColorStop(1, 'rgba(70,55,38,0)');
+          g.fillStyle = gr; g.fillRect(-0.06 * k, -0.06 * k, 0.12 * k, 0.12 * k); g.restore();
+        });
+      }
+      void yC;
+    }
     // fly seam + belt loops
     g.strokeStyle = 'rgba(80,65,45,0.5)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(X(0.03, yJ), Y(yJ)); g.lineTo(X(0.03, L.crotchY + 0.02 * k), Y(L.crotchY + 0.02 * k)); g.stroke();
@@ -388,8 +414,9 @@ function paintJacket(g, w, h, M, { NAVY, CREAM, L, k }) {
       g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(-0.016, -0.075, 0.032, 0.006); g.fillRect(-0.016, 0.069, 0.032, 0.006);
     });
   }
-  // chenille "H" on the left chest
-  M.at(0.88, L.pecY + 0.015 * k, (g) => chenille(g, 'H', 0, 0, 0.105 * k, { fill: CREAM, border: 0xcfc2a0, outline: 0x0d1530, seed: 11 }));
+  // chenille "H" on the left chest, high and out toward the shoulder (as the sheet's letter sits): level with the top of
+  // the jersey number it read as one word, "12H", from ringside
+  M.at(0.8, L.pecY + 0.07 * k, (g) => chenille(g, 'H', 0, 0, 0.1 * k, { fill: CREAM, border: 0xcfc2a0, outline: 0x0d1530, seed: 11 }));
   // back: arched HELLHOUNDS over a snarling hellhound head
   const yArc = L.armpitY + 0.065 * k;
   M.at(Math.PI, yArc, (g) => {
@@ -445,6 +472,31 @@ function paintPantsLegs(A, { PANTS, lBot, lTop, L, k }) {
     dirt(g, 0, 0, 0.06, 0.1, { seed: 43, count: 8, alpha: 0.3, color: [90, 92, 50] }); g.restore();
     g.save(); g.translate(w * 0.05, Y(L.kneeY + 0.25 * k)); g.scale(w / 0.5, ppm);
     dirt(g, 0, 0, 0.06, 0.12, { seed: 44, count: 8, alpha: 0.28 }); g.restore();
+    // drape: soft fold shadows (diagonal pulls from the crotch on the inner thigh, vertical hangs off the thigh pad,
+    // compression creases behind the knee) — the legs read as clean stiff tubes without them
+    const fold = (pts, wd, a) => {
+      g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+      for (const [f, al] of [[2.2, 0.25], [1.3, 0.5], [0.6, 1]]) {
+        g.strokeStyle = `rgba(80,64,44,${(a * al).toFixed(3)})`; g.lineWidth = wd * f;
+        g.beginPath(); pts.forEach(([u, y], i) => (i ? g.lineTo(u * w, Y(y)) : g.moveTo(u * w, Y(y)))); g.stroke();
+      }
+      g.strokeStyle = `rgba(255,250,235,${(a * 0.35).toFixed(3)})`; g.lineWidth = wd * 0.5; // lit ridge beside the fold
+      g.beginPath(); pts.forEach(([u, y], i) => (i ? g.lineTo(u * w + wd * 0.9, Y(y)) : g.moveTo(u * w + wd * 0.9, Y(y)))); g.stroke();
+      g.restore();
+    };
+    const tu = (th) => 0.5 + th / TAU; // th=0 front, >0 outer side, <0 inner side, +-PI back
+    for (let i = 0; i < 4; i++) fold([[tu(-1.5 + i * 0.12), lTop - 0.03 * k - i * 0.02 * k], [tu(-0.9 + i * 0.1), L.kneeY + 0.26 * k - i * 0.03 * k], [tu(-0.55 + i * 0.08), L.kneeY + 0.17 * k - i * 0.02 * k]], 3.2, 0.32);
+    for (let i = 0; i < 3; i++) fold([[tu(0.25 + i * 0.32), L.kneeY + 0.14 * k], [tu(0.28 + i * 0.3), L.kneeY + 0.07 * k], [tu(0.22 + i * 0.32), L.kneeY + 0.03 * k]], 3, 0.28);
+    for (let i = 0; i < 4; i++) { // behind the knee (the back centre is the tile's seam: one stroke each side of it)
+      const y = L.kneeY + (0.005 - i * 0.022) * k;
+      fold([[tu(2.3), y + 0.01 * k], [tu(Math.PI) + 0.01, y - 0.006 * k]], 2.6, 0.3);
+      fold([[tu(-Math.PI) - 0.01, y - 0.006 * k], [tu(-2.3), y + 0.01 * k]], 2.6, 0.3);
+    }
+    // extra grime (sheet: the pants are filthy — knees, shins, seat of the thigh)
+    g.save(); g.translate(w * 0.47, Y(L.kneeY - 0.04 * k)); g.scale(w / 0.5, ppm);
+    dirt(g, 0, 0, 0.09, 0.05, { seed: 45, count: 12, alpha: 0.42 }); g.restore();
+    g.save(); g.translate(w * 0.38, Y(L.kneeY + 0.33 * k)); g.scale(w / 0.5, ppm);
+    dirt(g, 0, 0, 0.08, 0.06, { seed: 46, count: 10, alpha: 0.3 }); g.restore();
     // pad outlines (stitched pockets) — thigh pad rectangle + knee pad oval
     g.strokeStyle = 'rgba(95,80,55,0.55)'; g.lineWidth = 2.2;
     const x0 = w * (0.5 - 0.45 / TAU), x1 = w * (0.5 + 1.05 / TAU);
