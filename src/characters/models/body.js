@@ -38,6 +38,8 @@ export function arcTable(shape, y, th0, th1, inflate = 0, soften = 0, N = 160) {
 }
 
 export class Body {
+  /** resolution helper: scales a segment count by the context LOD (set by makeCharacterContext). */
+  lr(n) { return Math.max(4, Math.round(n * (this.lod ?? 1))); }
   /**
    * @param rig   createRig() result (rest pose)
    * @param spec  per-character proportions (see characters' files); missing values use athletic defaults
@@ -287,7 +289,7 @@ export class Body {
     const out = [];
     // palm: rounded box loft from the wrist down to the knuckles (x thickness, z width)
     const pl = palmL * k, pw = palmW * k, pt = palmT * k;
-    out.push(grid(10, 18, (u, v) => {
+    out.push(grid(this.lr(10), this.lr(18), (u, v) => {
       const th = u * TAU - Math.PI;
       const y = cy + 0.006 * k - v * pl;
       const w = pw * (0.78 + 0.22 * smooth(0, 0.45, v)) * capR(v, 1, 0.08, 0.16);
@@ -308,7 +310,7 @@ export class Body {
       const pts = [p0, p1, p2, p3].map(([ix, iy]) => [cx - side * ix + side * 0.002 * k, y0 + iy, z0 + 0.004 * k]);
       const path = splinePath(pts);
       const r0 = fingerR * k * fr[f];
-      out.push(sweep(12, 10, path, (u, v) => {
+      out.push(sweep(this.lr(12), this.lr(10), path, (u, v) => {
         const base = r0 * (1 - 0.18 * v) * capR(v, 1, 0.07, 0.12);
         return base * (1 + 0.08 * gauss(v, 0.36, 0.06) + 0.06 * gauss(v, 0.7, 0.05));
       }, { up0: [side, 0, 0] }));
@@ -319,7 +321,7 @@ export class Body {
     const tpts = [tb, [tb[0] - side * 0.01 * k, tb[1] - 0.03 * k, tb[2] + 0.018 * k],
       [tb[0] - side * (0.014 + 0.012 * tc) * k, tb[1] - (0.055 + 0.01 * tc) * k, tb[2] + (0.012 - 0.01 * tc) * k],
       [tb[0] - side * (0.016 + 0.02 * tc) * k, tb[1] - (0.07 + 0.008 * tc) * k, tb[2] - (0.002 + 0.02 * tc) * k]];
-    out.push(sweep(12, 10, splinePath(tpts), (u, v) => fingerR * k * 1.2 * (1 - 0.15 * v) * capR(v, 1, 0.06, 0.12) * (1 + 0.15 * gauss(v, 0.15, 0.12)), { up0: [side, 0, 0] }));
+    out.push(sweep(this.lr(12), this.lr(10), splinePath(tpts), (u, v) => fingerR * k * 1.2 * (1 - 0.15 * v) * capR(v, 1, 0.06, 0.12) * (1 + 0.15 * gauss(v, 0.15, 0.12)), { up0: [side, 0, 0] }));
     return out;
   }
 
@@ -333,7 +335,7 @@ export class Body {
     const len = (o.len ?? 0.3) * k, wid = (o.width ?? 0.05) * k, hToe = (o.height ?? 0.06) * k, collar = (o.collar ?? 0.11) * k;
     const pointy = o.pointy ?? 0, z0 = -(o.heel ?? 0.065) * k, cx = side * L.hipX;
     const boot = (o.boot ?? 0) * k;
-    const rows = 24, cols = 22;
+    const rows = this.lr(24), cols = this.lr(22);
     const topH = curve([[0, collar + boot], [0.28, collar + boot], [0.48, hToe + 0.022 * k], [0.78, hToe], [1, hToe * 0.65]]);
     const halfW = curve([[0, wid * 0.72], [0.25, wid * 0.82], [0.62, wid * (1.02 - 0.12 * pointy)], [0.84, wid * (0.92 - 0.25 * pointy)], [1, wid * (0.6 - 0.45 * pointy)]]);
     const cen = curve([[0, 0], [0.6, 0.004], [1, 0.012 - 0.02 * pointy]]); // toes drift slightly inward

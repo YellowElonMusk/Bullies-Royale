@@ -49,7 +49,9 @@ export function varsityJacket(C, o) {
 
   // ---- body shell: tucks into the hem band at the bottom, blouses just above it
   const yb0 = yh1 - 0.016 * k;
-  const bodyInfl = (y) => -0.014 * k * smooth(yh1 + 0.004 * k, yb0, y) + 0.007 * k * gauss(y, yh1 + 0.035 * k, 0.03 * k);
+  const blouse = o.blouse ?? true;
+  const ribF = o.ribFamily || 'knit';
+  const bodyInfl = blouse ? (y) => -0.014 * k * smooth(yh1 + 0.004 * k, yb0, y) + 0.007 * k * gauss(y, yh1 + 0.035 * k, 0.03 * k) : (y) => 0;
   const bodyS = body.torsoSurface(shape, {
     y0: yb0, y1: yj1, rows: Math.round(36 * lod), cols: Math.round(56 * lod), open, inflateFn: bodyInfl, arcU: true,
     density: (y) => 1 + 1.2 * gauss(y, yh1, 0.04 * k) + 0.8 * gauss(y, L.clavY, 0.08 * k),
@@ -60,12 +62,12 @@ export function varsityJacket(C, o) {
   B[o.bodyFamily].add(bs.inner, { color: o.lining, weights: tW, detail: 3.5 });
 
   // ---- rib hem band (knit), cinched below the blouse
-  const hemInfl = (y) => lerp(-0.012, -0.006, smooth(yj0, yh1, y)) * k;
+  const hemInfl = blouse ? (y) => lerp(-0.012, -0.006, smooth(yj0, yh1, y)) * k : (y) => 0.001 * k;
   const hemS = body.torsoSurface(shape, { y0: yj0, y1: yh1, rows: 5, cols: Math.round(56 * lod), open, inflateFn: hemInfl, arcU: true, density: () => 1 });
   const hs = shell(hemS, o.hemThick ?? 0.007 * k, { rimV0: true, rimV1: false, rimU: true });
   const hemCol = (p) => o.rib.hem(clamp((p[1] - yj0) / (yh1 - yj0), 0, 1));
-  B.knit.add(hs.outer, { color: hemCol, weights: tW, detail: 15 });
-  B.knit.add(hs.inner, { color: hemCol, weights: tW, detail: 15 });
+  B[ribF].add(hs.outer, { color: hemCol, weights: tW, detail: 15 });
+  B[ribF].add(hs.inner, { color: hemCol, weights: tW, detail: 15 });
 
   // ---- rib collar: path = left front edge (yLapel -> yTop), around the back of the neck, right edge back down
   {
@@ -114,8 +116,8 @@ export function varsityJacket(C, o) {
     });
     const cs = shell(collar, 0.006 * k, { rimV0: false, rimV1: true, rimU: true });
     const colCol = (p, u, v) => o.rib.collar(clamp(v, 0, 1));
-    B.knit.add(cs.outer, { color: colCol, weights: tW, detail: 15 });
-    B.knit.add(cs.inner, { color: colCol, weights: tW, detail: 15 });
+    B[ribF].add(cs.outer, { color: colCol, weights: tW, detail: 15 });
+    B[ribF].add(cs.inner, { color: colCol, weights: tW, detail: 15 });
   }
 
   // ---- snaps along both front edges (below the collar V)
@@ -128,7 +130,7 @@ export function varsityJacket(C, o) {
         const c = shape(th, y, thick * 0.9);
         const nx = Math.sin(th), nz = Math.cos(th), tx = Math.cos(th), tz = -Math.sin(th);
         const r = (sn.r ?? 0.0075) * k;
-        const snap = grid(4, 10, (u, v) => {
+        const snap = grid(3, 8, (u, v) => {
           const a = u * TAU, l = v * Math.PI * 0.5;
           const lx = Math.cos(l) * Math.cos(a) * r, ly = Math.cos(l) * Math.sin(a) * r, ln = Math.sin(l) * r * 0.5;
           return [c[0] + tx * lx + nx * ln, c[1] + ly, c[2] + tz * lx + nz * ln];
@@ -140,7 +142,8 @@ export function varsityJacket(C, o) {
 
   // ---- sleeves, rib cuffs, wrists, hands
   const S = o.sleeve;
-  const cuffTop = L.wristY + (S.cuffLen ?? 0.075) * k, cuffBot = L.wristY + 0.004 * k;
+  const short = S.endY != null; // short sleeve ending at S.endY (shirt), forearm left bare
+  const cuffBot = short ? S.endY : L.wristY + 0.004 * k, cuffTop = cuffBot + (S.cuffLen ?? 0.075) * k;
   const sTop = L.clavY + (S.top ?? 0.03) * k, sBot = cuffTop - 0.012 * k;
   const armR = S.armR;
   for (const sd of [1, -1]) {
@@ -155,7 +158,7 @@ export function varsityJacket(C, o) {
         r += (S.bunch ?? 0.012) * k * smooth(0.3, 0.02, f) * (0.6 + 0.4 * Math.sin(y * 210 + th * 1.5));
         r += 0.005 * k * gauss(y, L.elbowY, 0.05 * k) * Math.sin(y * 160 + 2 * th);
         // the very bottom tucks under the cuff
-        r -= 0.022 * k * smooth(0.05, 0.0, f);
+        if (!short) r -= 0.022 * k * smooth(0.05, 0.0, f);
         return r;
       },
     });
@@ -165,14 +168,16 @@ export function varsityJacket(C, o) {
     B[S.family].add(sl, opts);
     const cuff = body.limb(sd, {
       cx: L.shX, topY: cuffTop, botY: cuffBot, rows: 5, cols: Math.round(26 * lod),
-      radius: (y, th) => armR(y, th) * 0.9 + 0.011 * k + 0.004 * k * smooth(cuffBot, cuffTop, y),
+      radius: short ? (y, th) => armR(y, th) * (S.fit ?? 0.92) + (S.ease ?? 0.03) * k + 0.004 * k : (y, th) => armR(y, th) * 0.9 + 0.011 * k + 0.004 * k * smooth(cuffBot, cuffTop, y),
     });
     const cfs = shell(cuff, 0.006 * k, { rimV0: true, rimV1: false, rimU: false });
     const cuffCol = (p) => o.rib.cuff(clamp((p[1] - cuffBot) / (cuffTop - cuffBot), 0, 1));
-    B.knit.add(cfs.outer, { color: cuffCol, weights: aW, detail: 15 });
-    B.knit.add(cfs.inner, { color: cuffCol, weights: aW, detail: 15 });
-    const wr = body.limb(sd, { cx: L.shX, topY: cuffTop - 0.01 * k, botY: L.wristY - 0.012 * k, rows: 4, cols: 16, radius: armR });
-    B.skin.add(wr, { color: o.skin, weights: aW, detail: 6 });
+    B[ribF].add(cfs.outer, { color: cuffCol, weights: aW, detail: 15 });
+    B[ribF].add(cfs.inner, { color: cuffCol, weights: aW, detail: 15 });
+    const wr = body.limb(sd, { cx: L.shX, topY: cuffTop - 0.01 * k, botY: L.wristY - 0.012 * k, rows: short ? Math.round(16 * lod) : 4, cols: short ? Math.round(18 * lod) : 16, radius: armR });
+    const wOpts = { color: o.skin, weights: aW, detail: 6 };
+    if (short && o.skinRegion) wOpts.uv = (u, y) => A.uv(sd > 0 ? o.skinRegion[0] : o.skinRegion[1], u, clamp((y - L.wristY + 0.012 * k) / (cuffTop - L.wristY + 0.002 * k), 0, 1));
+    B.skin.add(wr, wOpts);
     if (o.hand) for (const h of body.hand(sd, o.hand)) B.skin.add(h, { color: o.skin, weights: aW, detail: 6 });
   }
 
@@ -216,7 +221,7 @@ export function chunkySneaker(C, side, o = {}) {
   const len = (o.len ?? 0.31) * k + 0.012 * k, wid = (o.width ?? 0.058) * k + 0.007 * k, z0 = -(o.heel ?? 0.07) * k - 0.008 * k;
   const cx = side * L.hipX;
   const halfW = curve([[0, wid * 0.76], [0.22, wid * 0.86], [0.6, wid * 1.04], [0.84, wid * 0.96], [1, wid * 0.66]]);
-  const S = grid(26, 28, (u, v) => {
+  const S = grid(Math.round(26 * C.lod), Math.round(28 * C.lod), (u, v) => {
     const th = u * TAU - Math.PI;
     const end = capR(v, 1, 0.06, 0.1);
     const w = halfW(v) * Math.max(0.0001, Math.sqrt(end));
@@ -240,7 +245,7 @@ export function chunkySneaker(C, side, o = {}) {
     const yTop = sole * 0.82 + lerp(0.084, 0.064, i / 4) * k;
     const hw = lerp(0.024, 0.029, i / 4) * k;
     const path = splinePath([[cx - hw, yTop - 0.008 * k, zz], [cx, yTop + 0.003 * k, zz + 0.004 * k], [cx + hw, yTop - 0.008 * k, zz]]);
-    B.cloth.add(sweep(6, 5, path, (u, v) => [0.0032 * k * capR(v, 1, 0.08, 0.08), 0.0014 * k], { up0: [0, 1, 0] }), { color: lace, weights: fW });
+    B.cloth.add(sweep(5, 4, path, (u, v) => [0.0032 * k * capR(v, 1, 0.08, 0.08), 0.0014 * k], { up0: [0, 1, 0] }), { color: lace, weights: fW });
   }
 }
 

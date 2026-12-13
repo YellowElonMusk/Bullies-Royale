@@ -96,7 +96,7 @@ void main() {
   float core = 1.0 - smoothstep( 0.0, 0.42, abs( across - 0.18 * sin( vUv.y * 0.02 + uTime * 0.15 ) ) );
   heat = mix( heat, 0.78 + 0.2 * n2, core * 0.75 * ( 0.7 + 0.3 * n ) );
   // banks cool and crust over
-  heat *= mix( 0.6, 1.0, smoothstep( 1.0, 0.7, abs( across ) ) );
+  heat *= mix( 0.6, 1.0, ( 1.0 - smoothstep( 0.7, 1.0, abs( across )  ) ) );
   heat *= 0.9 + 0.1 * sin( uTime * 1.2 + vUv.y * 0.04 );
   gl_FragColor = vec4( cLavaRamp( clamp( heat, 0.0, 1.0 ) ), 1.0 );
   #include <tonemapping_fragment>

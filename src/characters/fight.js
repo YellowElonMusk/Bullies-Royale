@@ -92,6 +92,7 @@ export function createFightDirector(ctx, fighters) {
       run: buildPose(POSES.run, dims),
       persona, floorY: MAT_Y,
     });
+    anim.bounds = { cx: CX, cz: CZ, half: HALF - 0.12 }; // ankle limit: the toe still fits inside FIGHT_HALF
     // compile every role of every move for this rig (one-time)
     const lib = {};
     for (const d of Object.values(DEFS)) {
@@ -234,6 +235,20 @@ export function createFightDirector(ctx, fighters) {
     const c = Math.cos(bestYaw), s = Math.sin(bestYaw);
     m.ax = V.pos.x - (kv.x * c + kv.z * s);
     m.az = V.pos.z - (-kv.x * s + kv.z * c);
+    // slide the whole set-up away from the other pair (both participants walk to their marks anyway)
+    let px = 0, pz = 0;
+    for (const Q of F) {
+      if (Q === A || Q === V || Q === m.by.B) continue;
+      const qx = Q.m && Q.m.phase === 'run' ? Q.m.ax : Q.pos.x, qz = Q.m && Q.m.phase === 'run' ? Q.m.az : Q.pos.z;
+      const dx = m.ax - qx, dz = m.az - qz, dd = Math.hypot(dx, dz);
+      if (dd < 2.6 && dd > 1e-3) { px += (dx / dd) * (2.6 - dd) * 0.6; pz += (dz / dd) * (2.6 - dd) * 0.6; }
+    }
+    const pl = Math.hypot(px, pz);
+    if (pl > 1e-3) {
+      const k = Math.min(1, 1.1 / pl), ox = m.ax, oz = m.az;
+      m.ax += px * k; m.az += pz * k;
+      if (!fits(m, 0.05)) { m.ax = ox; m.az = oz; }
+    }
     return true;
   }
   const OFFS = [0, 0.45, -0.45, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2, PI];
@@ -541,11 +556,13 @@ export function createFightDirector(ctx, fighters) {
     for (const Q of F) {
       if (Q === P) continue;
       if (P.m && Q.m === P.m) continue;
-      sep(P, Q.pos.x, Q.pos.z, 0.82);
+      sep(P, Q.pos.x, Q.pos.z, 0.82, 3.2);
+      // pairs keep some room from each other (so two fights don't merge into one scrum)
+      if (P.mode === 'neutral' && Q !== F[P.opp] && !forced) sep(P, Q.pos.x, Q.pos.z, 2.0, 0.9);
       if (Q.lie || (Q.mode === 'move' && Q.anim.groundW > 0.5)) {
         const s = Math.sin(Q.yaw), c = Math.cos(Q.yaw);
-        sep(P, Q.pos.x + s * 0.65, Q.pos.z + c * 0.65, 0.72);
-        sep(P, Q.pos.x - s * 0.65, Q.pos.z - c * 0.65, 0.72);
+        sep(P, Q.pos.x + s * 0.65, Q.pos.z + c * 0.65, 0.72, 3.2);
+        sep(P, Q.pos.x - s * 0.65, Q.pos.z - c * 0.65, 0.72, 3.2);
       }
     }
     // the ropes
@@ -563,10 +580,10 @@ export function createFightDirector(ctx, fighters) {
     P.yaw = approachAngle(P.yaw, face, run ? 7 : 5, dt);
     P.runW = approach(P.runW, run ? 1 : 0, 5, dt);
   }
-  function sep(P, x, z, r) {
+  function sep(P, x, z, r, k) {
     const dx = P.pos.x - x, dz = P.pos.z - z, d = Math.hypot(dx, dz);
     if (d >= r || d < 1e-4) return;
-    const push = ((r - d) / r) * 3.2;
+    const push = ((r - d) / r) * k;
     des.x += (dx / d) * push; des.z += (dz / d) * push;
   }
 

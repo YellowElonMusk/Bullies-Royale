@@ -555,7 +555,9 @@ export const MOVES = {
           K(0.3, [ST, { aR: [0.25, -0.4, 0.9, 0.3, 0, 1, 0] }], 'io'),
           K(0.65, [RUN, { spine: [0.35, 0, 0], head: [-0.3, 0, 0], aR: [0.3, -0.1, -0.9, 0.2, 0, 1, 0] }], 'snap', { lw: 0 }),
           K(0.8, RUN, 'io', { lw: 0 }),
-          K(1.35, RUN, 'io', { lw: 0 }),
+          K(1.28, RUN, 'io', { lw: 0 }),
+          // brake and turn: feet stay in front of the body so nothing pokes under the ropes
+          K(1.42, [ST, { y: -0.12, oz: -0.12, spine: [-0.2, 0, 0], a: [0.6, -0.2, -0.3, 0.4, 0, 1, 0], l: [0.14, -1, 0.3, 0.45] }], 'io', { lw: 0 }),
           // back into the ropes (seen from the victim: the ropes are behind it after it turns)
           K(1.5, [ST, { y: -0.16, oz: -0.28, spine: [-0.42, 0, 0], chest: [-0.25, 0, 0], head: [0.2, 0, 0], a: [0.75, -0.1, -0.55, 0.4, 0, 1, 0], l: [0.15, -1, 0.35, 0.5] }], 'out', { lw: 0 }),
           K(1.68, [RUN, { spine: [0.1, 0, 0] }], 'out', { lw: 0.3 }),
@@ -609,7 +611,9 @@ export const MOVES = {
           K(0.3, [ST, { aR: [0.25, -0.4, 0.9, 0.3, 0, 1, 0] }], 'io'),
           K(0.65, [RUN, { spine: [0.35, 0, 0], head: [-0.3, 0, 0], aR: [0.3, -0.1, -0.9, 0.2, 0, 1, 0] }], 'snap', { lw: 0 }),
           K(0.8, RUN, 'io', { lw: 0 }),
-          K(1.35, RUN, 'io', { lw: 0 }),
+          K(1.28, RUN, 'io', { lw: 0 }),
+          // brake and turn: feet stay in front of the body so nothing pokes under the ropes
+          K(1.42, [ST, { y: -0.12, oz: -0.12, spine: [-0.2, 0, 0], a: [0.6, -0.2, -0.3, 0.4, 0, 1, 0], l: [0.14, -1, 0.3, 0.45] }], 'io', { lw: 0 }),
           K(1.5, [ST, { y: -0.16, oz: -0.28, spine: [-0.42, 0, 0], chest: [-0.25, 0, 0], head: [0.2, 0, 0], a: [0.75, -0.1, -0.55, 0.4, 0, 1, 0], l: [0.15, -1, 0.35, 0.5] }], 'out', { lw: 0 }),
           K(1.68, [RUN, { spine: [0.1, 0, 0] }], 'out', { lw: 0.3 }),
           K(1.98, RUN, 'io', { lw: 0.6 }),

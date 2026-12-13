@@ -98,7 +98,7 @@ void main() {
 #include <fog_pars_vertex>
 uniform float uTime;
 attribute vec4 aSrc; attribute float aSeed;
-varying vec2 vUv; varying float vLife; varying float vSeed; varying float vHot;
+varying vec2 vUv; varying float vLife; varying float vSeed; varying float vHot; varying float vNear;
 void main() {
   vUv = uv; vSeed = aSeed;
   vHot = step( 0.25, fract( aSrc.w ) );
@@ -111,6 +111,8 @@ void main() {
   vec3 up = vec3( viewMatrix[ 0 ][ 1 ], viewMatrix[ 1 ][ 1 ], viewMatrix[ 2 ][ 1 ] );
   vec3 transformed = c + right * position.x * s + up * ( position.y - 0.5 ) * s;
   vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+  // a puff right in front of the lens would veil the whole frame: fade it out within ~2 puff sizes
+  vNear = smoothstep( s * 0.6, s * 2.2, - mvPosition.z );
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`,
@@ -119,16 +121,16 @@ void main() {
 #include <fog_pars_fragment>
 ${CITY_GLSL}
 uniform float uTime;
-varying vec2 vUv; varying float vLife; varying float vSeed; varying float vHot;
+varying vec2 vUv; varying float vLife; varying float vSeed; varying float vHot; varying float vNear;
 void main() {
   vec2 p = vUv - 0.5;
   float r = length( p );
   float n = cFbm( p * 3.0 + vec2( vSeed * 17.0, - uTime * 0.2 ) );
-  float a = smoothstep( 0.5, 0.1, r + ( n - 0.5 ) * 0.35 );
-  a *= smoothstep( 0.0, 0.15, vLife ) * ( 1.0 - smoothstep( 0.55, 1.0, vLife ) ) * mix( 0.32, 0.42, vHot );
+  float a = ( 1.0 - smoothstep( 0.1, 0.5, r + ( n - 0.5 ) * 0.35  ) );
+  a *= smoothstep( 0.0, 0.15, vLife ) * ( 1.0 - smoothstep( 0.55, 1.0, vLife ) ) * mix( 0.4, 0.5, vHot ) * vNear;
   // lit from below by lava / sodium (young puffs hottest), cooler and dimmer toward the top
   float heat = ( 1.0 - vLife ) * ( 1.0 - 0.6 * vUv.y );
-  vec3 c = mix( vec3( 0.2, 0.12, 0.15 ), vec3( 0.9, 0.36, 0.14 ), heat );
+  vec3 c = mix( vec3( 0.3, 0.2, 0.24 ), vec3( 1.5, 0.6, 0.25 ), heat );
   c = mix( c, c * vec3( 2.6, 1.6, 1.1 ), vHot * heat );
   gl_FragColor = vec4( c, a );
   #include <tonemapping_fragment>

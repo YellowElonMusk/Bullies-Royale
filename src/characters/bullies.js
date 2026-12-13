@@ -71,6 +71,7 @@ export async function createBully(id, ctx) {
 
   // ---- expressions (morph targets on skin + eye meshes)
   const morphMeshes = model?.morphMeshes || [];
+  const glowMat = model?.glowMat || null;
   const target = new Float32Array(MORPHS.length);
   const current = new Float32Array(MORPHS.length);
   let expression = 'neutral';
@@ -125,6 +126,11 @@ export async function createBully(id, ctx) {
       const lidAlready = Math.max(current[1] * 0.0, current[3] * 0.4, current[2] * 0.6); // hurt/laugh already squint
       current[MORPHS.length - 1] = bl * (1 - lidAlready);
       applyMorphs();
+      if (glowMat) {
+        // ember: slow breathing glow + a deterministic 'drag' every ~6 s
+        const drag = Math.max(0, Math.sin(t * 1.05 + blinkOff * 4));
+        glowMat.color.setScalar(1.15 + 0.25 * Math.sin(t * 5.1) + 0.12 * Math.sin(t * 13.7 + 0.7) + 1.1 * drag ** 8);
+      }
       if (debugApply) {
         if (ctx.fight) { if (!ctx.fight.__brPoseWrapped) wrapFightForTestPoses(ctx); } else debugApply();
       }
@@ -144,6 +150,13 @@ function buildModel(id, rig, ctx, meta) {
   const tex = C.atlas.texture(Math.min(4, ctx.renderer?.capabilities?.getMaxAnisotropy?.() || 4));
   const materials = makeMaterials(tex, { quality: C.quality, hairColor: meta.colors.hair, ...(res.materialOpts || {}) });
   const fin = finish(C, materials);
+  // optional emissive bits (cigarette ember): own unlit material, same skeleton, flickered in update()
+  if (res.glow && res.glow.parts.length) {
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false, map: null });
+    glowMat.name = 'bully-glow';
+    const gm = res.glow.build({ material: glowMat, skeleton: fin.skeleton, castShadow: false, receiveShadow: false });
+    if (gm) { rig.root.add(gm); fin.meshes.push(gm); fin.glowMat = glowMat; }
+  }
   // debug: ?hidemat=hair,knit hides material families (inspection only)
   const hm = ctx.params?.hidemat;
   if (hm) for (const m of fin.meshes) if (String(hm).split(',').some((k) => m.material.name === 'bully-' + k)) m.visible = false;

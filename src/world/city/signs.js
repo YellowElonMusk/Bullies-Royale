@@ -357,7 +357,7 @@ vec3 content( int type, vec2 uv, float seed, float t ) {
     vec2 q = uv - vec2( 0.5, 0.55 ); q.x *= vSize.x / vSize.y;
     float a = atan( q.y, q.x ), r = length( q );
     float rays = step( 0.5, fract( a * 3.8197 + t * 0.12 ) );
-    col = mix( vec3( 0.12, 0.0, 0.02 ), vec3( 0.55, 0.06, 0.02 ), rays * smoothstep( 1.2, 0.0, r ) );
+    col = mix( vec3( 0.12, 0.0, 0.02 ), vec3( 0.55, 0.06, 0.02 ), rays * ( 1.0 - smoothstep( 0.0, 1.2, r  ) ) );
     col += vec3( 0.9, 0.25, 0.05 ) * exp( - r * 4.0 ) * 0.6;
     float chev = step( 0.5, fract( ( uv.x + abs( uv.y - 0.08 ) * 0.6 ) * 12.0 - t * 1.5 ) ) * step( uv.y, 0.15 );
     col += vec3( 1.0, 0.7, 0.0 ) * chev * 0.5;
@@ -378,7 +378,7 @@ vec3 content( int type, vec2 uv, float seed, float t ) {
     mu.x += 0.01 * sin( t * 2.0 );
     vec3 m = art( 2, mu );
     float steamY = mu.y - 0.3;
-    float steam = smoothstep( 0.03, 0.0, abs( mu.x - 0.5 + 0.05 * sin( mu.y * 20.0 - t * 3.0 ) - 0.12 * floor( mu.x * 4.0 - 1.0 ) * 0.0 ) ) * smoothstep( 0.18, 0.28, mu.y ) * smoothstep( 0.42, 0.3, mu.y );
+    float steam = ( 1.0 - smoothstep( 0.0, 0.03, abs( mu.x - 0.5 + 0.05 * sin( mu.y * 20.0 - t * 3.0 ) - 0.12 * floor( mu.x * 4.0 - 1.0 ) * 0.0 )  ) ) * smoothstep( 0.18, 0.28, mu.y ) * ( 1.0 - smoothstep( 0.3, 0.42, mu.y  ) );
     col = mix( col, m * 1.5, step( 0.05, dot( m, vec3( 1.0 ) ) ) );
     col += vec3( 1.0 ) * steam * 0.5 * ( 1.0 - step( 0.05, dot( m, vec3( 1.0 ) ) ) ) * step( 0.0, steamY + 1.0 );
   } else if ( type == 2 ) {
@@ -390,8 +390,8 @@ vec3 content( int type, vec2 uv, float seed, float t ) {
     float beat = fract( x * 2.0 );
     float yk = 0.2 + 0.11 * exp( - pow( ( beat - 0.5 ) * 30.0, 2.0 ) ) - 0.05 * exp( - pow( ( beat - 0.56 ) * 40.0, 2.0 ) );
     float lineD = abs( uv.y - yk );
-    float head = smoothstep( 0.25, 0.0, fract( t * 0.25 + uv.x ) );
-    col += vec3( 0.2, 1.0, 0.95 ) * smoothstep( 0.012, 0.0, lineD ) * ( 0.4 + 1.2 * head );
+    float head = ( 1.0 - smoothstep( 0.0, 0.25, fract( t * 0.25 + uv.x )  ) );
+    col += vec3( 0.2, 1.0, 0.95 ) * ( 1.0 - smoothstep( 0.0, 0.012, lineD  ) ) * ( 0.4 + 1.2 * head );
   } else if ( type == 3 ) {
     // glitching kanji banner (喧嘩上等 / 地獄 alternating)
     float which = step( 0.5, fract( t / 9.0 + seed ) );
@@ -416,11 +416,11 @@ vec3 content( int type, vec2 uv, float seed, float t ) {
     float inEye = step( eyeD, 0.0 ) * step( abs( q.x ), 0.55 );
     vec2 look = vec2( 0.12 * sin( t * 0.7 + seed ), 0.04 * sin( t * 1.1 ) );
     float ir = length( q - look );
-    vec3 iris = mix( vec3( 1.6, 0.25, 0.02 ), vec3( 2.4, 1.2, 0.2 ), smoothstep( 0.17, 0.02, ir ) );
+    vec3 iris = mix( vec3( 1.6, 0.25, 0.02 ), vec3( 2.4, 1.2, 0.2 ), ( 1.0 - smoothstep( 0.02, 0.17, ir  ) ) );
     float pupil = step( abs( q.x - look.x ), 0.022 + 0.01 * ( 1.0 - ir * 5.0 ) ) * step( ir, 0.2 );
     vec3 eye = mix( vec3( 0.35, 0.3, 0.25 ), iris, step( ir, 0.2 ) ) * ( 1.0 - pupil );
     col = vec3( 0.05, 0.0, 0.01 ) + eye * inEye;
-    col += vec3( 1.0, 0.1, 0.05 ) * smoothstep( 0.03, 0.0, abs( eyeD ) ) * step( abs( q.x ), 0.56 ) * 0.8;
+    col += vec3( 1.0, 0.1, 0.05 ) * ( 1.0 - smoothstep( 0.0, 0.03, abs( eyeD )  ) ) * step( abs( q.x ), 0.56 ) * 0.8;
     col += art( 5, vec2( uv.x, uv.y * 3.2 ) ) * 1.3;
   }
   return col;

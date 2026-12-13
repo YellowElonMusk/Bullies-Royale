@@ -20,7 +20,8 @@ export function makeCharacterContext(rig, ctx, meta, layout = null) {
   const body = new Body(rig);
   const B = {};
   for (const k of MATERIAL_KEYS) B[k] = new MeshBuilder(`${meta.id}-${k}`, MORPHED[k] ? MORPHS : []);
-  const lod = q === 'low' ? 0.7 : q === 'high' ? 1.2 : 1;
+  const lod = q === 'low' ? 0.55 : q === 'high' ? 1.0 : 0.72; // med keeps each bully under ~40k triangles
+  body.lod = lod;
   return { rig, ctx, meta, atlas, body, B, quality: q, lod, L: body.L, k: body.k, P: body.P };
 }
 

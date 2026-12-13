@@ -9,7 +9,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 export function makeMaterials(atlasTex, { quality = 'med', hairColor = 0x222222, skinSheen = 0xff8a6a, hairGloss = 0, hairDetail = 'hair', glassOpacity = 1 } = {}) {
   const low = quality === 'low';
-  const det = (kind, s) => (low || (typeof location !== "undefined" && location.search.includes("nodetail")) ? {} : { normalMap: detailMap(kind), normalScale: new THREE.Vector2(s, s) });
+  const det = (kind, s) => (low ? {} : { normalMap: detailMap(kind), normalScale: new THREE.Vector2(s, s) });
   const common = { vertexColors: true, map: atlasTex };
   const M = {
     skin: new THREE.MeshPhysicalMaterial({

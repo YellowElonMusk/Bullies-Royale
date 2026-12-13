@@ -66,7 +66,7 @@ export const HEAD_HERO = {
   hairCenter: [0, 0.06, 0.03],
   cranium: [0, 0.094, -0.014, 0.076, 0.096, 0.1],
   forehead: [0, 0.108, 0.024, 0.067, 0.064, 0.072],
-  jaw: [0, 0.0, 0.03, 0.05, 0.044, 0.058], // soft face mass (cheeks/mouth region); bones below give the shape
+  jaw: [0, -0.006, 0.03, 0.05, 0.038, 0.056], // soft face mass (cheeks/mouth region); bones below give the shape
   gonion: [0.054, -0.03, -0.02, 0.015, 0.019, 0.02],
   mandible: [0.015, -0.047, 0.066, 0.054, -0.032, -0.018, 0.013, 0.015],
   ramus: [0.056, -0.03, -0.02, 0.062, 0.025, -0.014, 0.014, 0.013],
@@ -114,7 +114,7 @@ export function headSDF(h) {
   U(sdEll(...h.muzzle));
   for (const s of [-1, 1]) {
     U(sdEll(s * h.gonion[0], h.gonion[1], h.gonion[2], h.gonion[3], h.gonion[4], h.gonion[5]));
-    U(sdEll(s * h.cheek[0], h.cheek[1], h.cheek[2], h.cheek[3], h.cheek[4], h.cheek[5]), h.k * 0.8);
+    if (h.cheek) U(sdEll(s * h.cheek[0], h.cheek[1], h.cheek[2], h.cheek[3], h.cheek[4], h.cheek[5]), h.k * 0.8);
   }
   // optional bony structure (HEAD_HERO): mandible bars chin -> jaw angle, ramus up to the ear, zygomatic arches
   const bar = (m, k) => { for (const sd of [-1, 1]) U(sdCap(sd * m[0], m[1], m[2], sd * m[3], m[4], m[5], m[6], m[7] ?? m[6]), k); };
@@ -285,7 +285,7 @@ export function buildHead(opts) {
   for (const sd of [-1, 1]) {
     const E = h.ear, es = E.scale;
     const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, -E.rotY, E.rotZ, 'YXZ'));
-    const ear = grid(12, 16, (u, v) => {
+    const ear = grid(Math.round(12 * Math.min(1, lod + 0.15)), Math.round(16 * Math.min(1, lod + 0.15)), (u, v) => {
       const a = u * TAU;
       const pv = v * Math.PI;
       const sv = Math.sin(pv);
@@ -312,7 +312,7 @@ export function buildHead(opts) {
   const eyeSurf = [];
   for (const sd of [1, -1]) {
     const E = [sd * e0.c[0], e0.c[1], e0.c[2]], r = e0.r;
-    const ball = grid(14, 18, (u, v) => {
+    const ball = grid(Math.round(14 * Math.min(1, lod + 0.15)), Math.round(18 * Math.min(1, lod + 0.15)), (u, v) => {
       const a = u * TAU, l = v * Math.PI - Math.PI / 2;
       return [E[0] + Math.cos(l) * Math.sin(a) * r, E[1] + Math.sin(l) * r, E[2] + Math.cos(l) * Math.cos(a) * r];
     }, { wrapU: true });

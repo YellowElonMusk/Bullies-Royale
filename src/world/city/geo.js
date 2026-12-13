@@ -174,7 +174,7 @@ export class GeoBuilder {
           const a = corner(k, j), b = corner(k + 1, j);
           const ta = rot0 + (rot1 - rot0) * (k / segs) + Math.PI / 4 + j * (Math.PI / 2);
           const tb = rot0 + (rot1 - rot0) * ((k + 1) / segs) + Math.PI / 4 + j * (Math.PI / 2);
-          const o = 0.35, w = 0.9;
+          const o = 0.35, w = 1.8; // ~3.6 m wide: still reads as a line from the far rooftop views
           const na = [Math.sin(ta), 0, Math.cos(ta)], nb = [Math.sin(tb), 0, Math.cos(tb)];
           const pa = [Math.cos(ta), 0, -Math.sin(ta)], pb = [Math.cos(tb), 0, -Math.sin(tb)]; // tangent around the ring
           const A0 = [a[0] + na[0] * o - pa[0] * w, a[1], a[2] + na[2] * o - pa[2] * w], A1 = [a[0] + na[0] * o + pa[0] * w, a[1], a[2] + na[2] * o + pa[2] * w];

@@ -22,6 +22,10 @@ import { clamp, lerp, smoother, smootherstep, wrapAngle, springVec, springScalar
 export const SHOT = { HERO_LOW: 0, HIGH_WIDE: 1, TURNBUCKLE: 2, APRON_DOLLY: 3, SLOW_ORBIT: 4, WIDE_ORBIT: 5, CRANE: 6 };
 export const SHOT_NAMES = ['heroLow', 'highWide', 'turnbuckle', 'apronDolly', 'slowOrbit', 'wideOrbit', 'craneReveal'];
 const OUTER = [false, true, false, false, false, true, true];
+// zoom-to-fit per shot kind: target bully height as a fraction of frame height, and how strongly the lens follows it
+const FIT_H = [0.42, 0.2, 0.42, 0.4, 0.36, 0.25, 0.22];
+const FIT_W = [0.35, 0.8, 0.3, 0.35, 0.35, 0.8, 0.8];
+const DESIGN_AR = 852 / 393;
 
 // Ring-coordinate shape. Inner band: exponent 5 (hugs the square ring). Outer band: exponent 4 (rounder corners: a
 // camera rounding a corner at ~15 m feels ~half the lateral acceleration of exponent 6). The exponent blends with q
@@ -132,10 +136,12 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
     switch (kind) {
       case SHOT.HERO_LOW: // rope-height low 3/4 looking slightly up, eclipse + skyline behind, slow lateral dolly
         s.a0 = bandChange ? onAxis(0.15) : nearPrev(A0, 0.4);
-        s.aRate = sgn() * rr(0.012, 0.022); s.q0 = rr(7.6, 8.0); s.qRate = -0.03; s.h0 = rr(0.95, 1.15); s.hRate = 0.02;
+        // eye on the middle rope (1.0): it collapses to a thin line on the horizon, and close to the ropes the top
+        // rope (1.45) rides above the fighters' heads instead of cutting through them
+        s.aRate = sgn() * rr(0.012, 0.022); s.q0 = rr(7.45, 7.7); s.qRate = -0.015; s.h0 = rr(0.97, 1.03); s.hRate = 0;
         s.ly = 0.12; s.fov0 = 35; s.fovRate = -0.08;
         if (bandChange) s.aRate = -Math.sign(s.a0 - axis || 1) * 0.012; // drift back toward the axis
-        if (first) { s.dur = 9.5; s.a0 = A0 + 0.16; s.aRate = 0.016; s.h0 = 1.05; s.q0 = 7.75; }
+        if (first) { s.dur = 9.5; s.a0 = A0 + 0.16; s.aRate = 0.016; s.h0 = 1.0; s.q0 = 7.55; }
         break;
       case SHOT.TURNBUCKLE: { // just behind and above a corner post (refs/hero/02): post + pad in the near ground,
         // ropes running diagonally into depth. A camera at azimuth (diagonal + δ) sees the post ≈ 7.8·sin δ m to
@@ -160,12 +166,12 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
       case SHOT.HIGH_WIDE: // crane-high establishing view framed between the truss towers, city beyond
         s.a0 = clampOuter(bandChange ? onAxis(0.12) : nearPrev(Math.PI, 0.9));
         s.aRate = bandChange ? -Math.sign(s.a0 - axis || 1) * 0.008 : sgn() * rr(0.012, 0.022);
-        s.q0 = rr(14.4, 15.6); s.qRate = 0.03; s.h0 = rr(4.6, 5.6); s.hRate = 0.015; s.ly = -0.45; s.fov0 = 40;
+        s.q0 = rr(14.4, 15.6); s.qRate = 0.03; s.h0 = rr(4.6, 5.6); s.hRate = 0.015; s.ly = -0.45; s.fov0 = 36;
         break;
       case SHOT.WIDE_ORBIT: // slow orbit outside the truss: the towers wipe through the foreground
         s.a0 = clampOuter(bandChange ? onAxis(0.12) : nearPrev(Math.PI, 0.8));
         s.aRate = bandChange ? -Math.sign(s.a0 - axis || 1) * 0.01 : (wrapAngle(s.a0 - Math.PI) > 0 ? -1 : 1) * rr(0.035, 0.05);
-        s.q0 = rr(14.6, 15.4); s.h0 = rr(3.6, 4.3); s.hRate = 0.02; s.ly = -0.25; s.fov0 = 40;
+        s.q0 = rr(14.6, 15.4); s.h0 = rr(3.6, 4.3); s.hRate = 0.02; s.ly = -0.25; s.fov0 = 34; // longer lens: compressed skyline
         break;
       case SHOT.CRANE: // long crane-up reveal of the city behind the ring, and back down
         s.a0 = clampOuter(bandChange ? onAxis(0.1) : nearPrev(A0, 0.2)); s.aRate = 0.004; s.q0 = 15; s.h0 = 4.4; s.fov0 = 44; s.dur = CRANE_DUR;
@@ -181,7 +187,7 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
   // Crane profile (u = seconds into the shot; the first 3.6 s are the blend in from the previous shot): rise and
   // drift out over the deck edge to ~35 m above the mat, hold on the city + eclipse, come back down the same way.
   // Peak speed ≈ 7 m/s, acceleration ≤ ~2 m/s².
-  const CRANE_DUR = 26;
+  const CRANE_DUR = 26, CRANE_FAR = 45, CRANE_LOOK_AZ = wrapAngle(sunAz + 0.08);
   function crane(u, o) {
     const up = smootherstep(3.5, 12.0, u) * (1 - smootherstep(15.5, 23.5, u));
     o.q = 15 + 24 * smootherstep(4.5, 12.5, u) * (1 - smootherstep(15.5, 23.0, u));
@@ -196,6 +202,7 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
   const radiusS = [3, 0], intensS = [0.5, 0], favW = [0, 0], favBias = [0, 0];
   const desPos = V(), desLook = V(), pos = V(), posV = V(), look = V(), lookV = V(), camPos = V();
   const fovS = [40, 0];
+  const xzFit = { x: 0, z: 0 };
   const evA = { a: 0, q: 0, h: 0, lx: 0, ly: 0, lz: 0, fov: 40 }, evB = { a: 0, q: 0, h: 0, lx: 0, ly: 0, lz: 0, fov: 40 }, cr = { q: 0, h: 0, tilt: 0 };
   let favId = null, favFighter = null, favSearched = false, active = false;
   const out = { pos: camPos, look, fov: 40, shot: 'heroLow', shotIndex: 0, blend: 1 };
@@ -263,17 +270,32 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
       crane(u, cr);
       o.q = cr.q + qAdapt * (1 - cr.tilt);
       o.h = cr.h;
-      // look out over the ring toward the eclipse side and the skyline; the ring stays in the lower part of frame
-      const dir = s.a0 + Math.PI;
-      const far = 30 * cr.tilt;
-      o.lx = lerp(focusS.x, CX + Math.sin(dir) * far, cr.tilt);
-      o.lz = lerp(focusS.z, CZ + Math.cos(dir) * far, cr.tilt);
-      o.ly = lerp(focusS.y + 0.2, MAT_Y + 4, cr.tilt);
+      // at the top the view leaves the fight and looks out across the ring at the eclipse and the skyline: the look
+      // azimuth sits just left of the hell-sun (so the eclipse lands right of the action point, x ≈ 0.7) and tilts
+      // ~2.5° down — with the lens shift the horizon lands at ~40 % from the top (refs/wide: 40–64 %), the eclipse
+      // at ~24 % (clear of the top bar), the mast needle beside it, the city carpet below
+      ringXZ(o.a, o.q, xzFit);
+      const dl = cr.q + CRANE_FAR;
+      o.lx = lerp(focusS.x, CX + xzFit.x + Math.sin(CRANE_LOOK_AZ) * dl, cr.tilt);
+      o.lz = lerp(focusS.z, CZ + xzFit.z + Math.cos(CRANE_LOOK_AZ) * dl, cr.tilt);
+      o.ly = lerp(focusS.y + 0.2, MAT_Y + cr.h - dl * 0.045, cr.tilt);
       o.fov = s.fov0 + 8 * cr.tilt + fovAdapt * (1 - cr.tilt);
     } else if (!outer) {
       o.a += favBias[0]; // favoured fighter: swing a little toward the side they face (springed, see step)
     }
     if (outer) o.a = Math.PI + clamp(wrapAngle(o.a - Math.PI), -OUTER_SPAN, OUTER_SPAN);
+    // Zoom to fit (a broadcast operator riding the zoom): the lens follows the camera-to-action distance so the
+    // fighters keep a steady size — FIT_H[kind] of the frame height for a 2.2 m bully, and the whole group (radius R)
+    // inside the action-safe 55 % of the width. Outer shots lean on it hard (the action can be 9 or 21 m away),
+    // inner shots only a little. Inputs are springed, so the zoom breathes slowly.
+    const fitW = FIT_W[s.kind];
+    if (fitW > 0) {
+      ringXZ(o.a, o.q, xzFit);
+      const dist = Math.max(2.5, Math.hypot(CX + xzFit.x - focusS.x, MAT_Y + o.h - focusS.y, CZ + xzFit.z - focusS.z));
+      const frameH = Math.max(2.2 / FIT_H[s.kind], (2 * R + 2) / (0.55 * DESIGN_AR));
+      const fitFov = (2 * Math.atan(frameH / (2 * dist)) * 180) / Math.PI;
+      o.fov = lerp(o.fov, clamp(fitFov, 24, 46), fitW * (s.kind === SHOT.CRANE ? 1 - cr.tilt : 1));
+    }
   }
 
   function toWorld(o, p, l) {

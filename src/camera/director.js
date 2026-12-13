@@ -13,6 +13,7 @@
 // listens to 'skip' (time-warp the rest of the intro into ~1.5 s along the same collision-free path) and
 // 'focusFighter' {id|null} (favour that fighter in the ringside framing).
 // URL: ?cam=drone|approach|ring starts in that phase at t = 0. ?campos= (debug camera) leaves the lens untouched.
+// ?hud=0 / ?noui=1 (no menu): centred framing.
 //
 // Framing: during ringside the menu covers the left ~35–40 % of a landscape screen (plus a top bar and a "now
 // fighting" plate bottom-right), so the action is composed at (0.67, 0.44) of the screen with a lens shift
@@ -36,6 +37,7 @@ export function createCameraDirector(ctx) {
   const seed = (Number(params.seed) || 1337) >>> 0;
   const sunDir = new THREE.Vector3(0.25, 0.16, 1.0).normalize(); // ART_BIBLE §3 hell-sun direction
   const sunAz = Math.atan2(sunDir.x, sunDir.z);
+  const hasMenu = ctx.hud !== undefined ? !!ctx.hud : params.hud !== '0' && !params.noui; // the menu covers the left
 
   // ---- rigs --------------------------------------------------------------------------------------------------
   const rig = createRingsideRig(ctx, { seed, sunAz });
@@ -175,8 +177,8 @@ export function createCameraDirector(ctx) {
       // Hor+: keep at least the designed horizontal coverage on narrower landscape screens (4:3 tablets, SE)
       if (aspect < DESIGN_ASPECT) fov = Math.min(fov * 1.45, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * DESIGN_ASPECT / aspect) * 180 / Math.PI);
       // the menu covers the left of a landscape screen: put the action on the right-third line, a little above
-      // centre (recordings with ?hud=0 have no menu and stay centred)
-      const k = params.hud === '0' ? 0 : pose.shift;
+      // centre (no menu — ?hud=0 recordings, ?noui=1 — stays centred)
+      const k = hasMenu ? pose.shift : 0;
       sx = SHIFT_X * k; sy = SHIFT_Y * k;
     } else {
       // portrait (rotate prompt is up): centred and wider so the ring still fits across

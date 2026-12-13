@@ -512,11 +512,11 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
     const beacon = (x, y, z) => P({ t: 'box', x0: x - 0.9, x1: x + 0.9, y0: y, y1: y + 1.8, z0: z - 0.9, z1: z + 0.9, k: KIND.BEACON, s: STYLE.PLAIN, col: [1, 0.05, 0.02] });
     const { x, z } = h;
     if (h.type === 'twist') {
-      // twisting square tower (120° over its height) with magenta neon spiralling up the four corners
+      // twisting square tower (180° over its height) with magenta neon spiralling up the four corners
       box(x - 44, x + 44, 0, 14, z - 44, z + 44, { s: STYLE.DECO, lit: 0.8, col: [0.07, 0.06, 0.06] });
-      P({ t: 'twist', cx: x, cz: z, s: 50, y0: 14, y1: h.h - 30, rot0: 0, rot1: (2 * Math.PI) / 3, segs: 44, s2: 0.7, edge: [NEON[0][0] * 5, NEON[0][1] * 5, NEON[0][2] * 5], lit: 0.55, col: [0.045, 0.05, 0.06] });
+      P({ t: 'twist', cx: x, cz: z, s: 50, y0: 14, y1: h.h - 30, rot0: 0, rot1: Math.PI, segs: 44, s2: 0.7, edge: [NEON[0][0] * 5, NEON[0][1] * 5, NEON[0][2] * 5], lit: 0.55, col: [0.045, 0.05, 0.06] });
       // crown: tapering twisted cap + halo ring + mast
-      P({ t: 'twist', cx: x, cz: z, s: 35, y0: h.h - 30, y1: h.h, rot0: (2 * Math.PI) / 3, rot1: (2 * Math.PI) / 3 + 0.25, segs: 4, s2: 0.25, edge: [5, 0.8, 2.2], lit: 0.9, col: [0.05, 0.05, 0.06] });
+      P({ t: 'twist', cx: x, cz: z, s: 35, y0: h.h - 30, y1: h.h, rot0: Math.PI, rot1: Math.PI + 0.25, segs: 4, s2: 0.25, edge: [5, 0.8, 2.2], lit: 0.9, col: [0.05, 0.05, 0.06] });
       P({ t: 'prism', cx: x, cz: z, r0: 1.6, r1: 0.3, y0: h.h, y1: h.h + 60, sides: 6, rot: 0, s: STYLE.PLAIN, col: [0.1, 0.1, 0.1], cap: false });
       beacon(x, h.h + 60, z);
       P({ t: 'prism', cx: x, cz: z, r0: 2.2, r1: 2.2, y0: h.h + 22, y1: h.h + 24, sides: 12, rot: 0, k: KIND.TRIM, s: STYLE.PLAIN, col: [6, 1.2, 3], cap: true, lit: 1 });
@@ -662,7 +662,7 @@ export function buildLayout({ seed = 7, density = 0.75 } = {}) {
   }
   for (let z = AVE.zFrom + 40; z < AVE.zTo - 30; z += 46 + rngS() * 50) {
     const side = rngS() < 0.5 ? -1 : 1;
-    out.steam.push({ x: side * (14 + rngS() * 18), y: 0, z, s: 7 + rngS() * 7, seed: rngS() });
+    out.steam.push({ x: side * (14 + rngS() * 18), y: 0, z, s: 9 + rngS() * 7, seed: rngS() });
   }
   // lava-steam plumes boiling off the canal (lit hot from below)
   for (let z = AVE.zFrom + 80; z < AVE.canalEnd - 20; z += 90 + rngS() * 80) {
@@ -734,7 +734,8 @@ function placeSigns(out, rng, density) {
       // mid-facade: flush vertical strips + boards + big screens, densest in the lower 110 m (Times Square)
       const topSign = Math.min(H - 8, 150);
       for (let y = 12; y < topSign; ) {
-        const big = rng() < 0.22 && y < 120;
+        // Times Square: the lower ~70 m are mostly LED walls, sparser above
+        const big = rng() < (y < 70 ? 0.42 : 0.26) && y < 130;
         if (big) {
           const w = Math.min(zB - zA - 4, 26 + rng() * 22), h = w * (0.42 + rng() * 0.25);
           if (y + h > H - 6) { y += 6; continue; }
@@ -748,7 +749,7 @@ function placeSigns(out, rng, density) {
         let rowH = 0;
         for (let i = 0; i < n; i++) {
           const vert = rng() < 0.5;
-          const h = vert ? 9 + rng() * 16 : 3 + rng() * 4, w = vert ? h / 4.4 : h * 4;
+          const h = vert ? 9 + rng() * 16 : 3.5 + rng() * 4.5, w = vert ? h / 4.4 : h * 4;
           if (y + h > H - 4) continue;
           const z = lerp(zA + w / 2, zB - w / 2, rng());
           const blade = vert && (y > 150 || setback > 2.5) && rng() < 0.6;
@@ -854,7 +855,7 @@ function makeLanes(out, rng, density) {
   const L = (l) => { l.n = Math.max(2, Math.round(l.n * density)); out.lanes.push(l); };
   // along the avenue, low (below the corridor's floor) on both sides — the "traffic river" under the drone
   // (the corridor dips to y=45 at its start: |x| 26 / 31 at y 6.5 / 9.5 keeps every sample > radius + 8 m)
-  for (const x of [-31, -26, 26, 31]) L({ type: 0, ax: x, az: AVE.zFrom, bx: x, bz: -140, y: Math.abs(x) > 28 ? 9.5 : 6.5, n: 70, speed: Math.abs(x) > 28 ? 22 : 30, dir: x < 0 ? 1 : -1 });
+  for (const x of [-31, -26, 26, 31]) L({ type: 0, ax: x, az: AVE.zFrom, bx: x, bz: -140, y: Math.abs(x) > 28 ? 9.5 : 6.5, n: 110, speed: Math.abs(x) > 28 ? 22 : 30, dir: x < 0 ? 1 : -1 });
   // high skyways above the avenue walls (z-parallel, offset streets)
   for (const x of [-272, -152, 152, 272, 392, -392]) {
     for (const y of [95, 170, 240]) {

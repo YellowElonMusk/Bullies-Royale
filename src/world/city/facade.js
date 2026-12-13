@@ -38,7 +38,8 @@ vWNrm = normalize( mat3( modelMatrix ) * objectNormal );`);
 ${CITY_GLSL}
 uniform float uTime;
 uniform float uWinGain;
-uniform vec3 uIbl;              // x: IBL specular scale, y: IBL diffuse scale, z: debug (1 = emissive only, 2 = no emissive)
+uniform vec3 uIbl;              // x: IBL specular scale, y: IBL diffuse scale, z: debug view (1 = emissive only,
+                                // 2 = no emissive, 5 = no canyon fill / underglow, 6 = no wet-street mirror)
 uniform sampler2D uGlow;        // avenue walls: x = (z - zFrom)/(zTo - zFrom), y: left wall [0,.5], right wall [.5,1]
 uniform vec4 uGlowRect;         // zFrom, zTo, yMax, wall |x|
 uniform sampler2D uGroundLight; // top-down light from lava / lamps, sqrt-encoded, x8

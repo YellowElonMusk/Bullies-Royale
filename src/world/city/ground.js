@@ -42,7 +42,7 @@ uniform sampler2D uGroundLight;
 uniform float uGroundExtent;
 uniform sampler2D uAveLight;      // avenue strip light map: x = (|x|-signed)/AVE_HALF, y = z
 uniform float uCityR;             // the street grid ends here (basalt flats beyond)
-uniform vec3 uIbl;                // z: look-dev debug (1 = emissive only, 2 = no emissive), shared with the facades
+uniform vec3 uIbl;                // z: look-dev debug view, shared with the facades (see facade.js)
 varying vec3 vWPos;
 vec3 gGlow( float wallSide, float z, float y, float lod ) {
   float u = ( z - uGlowRect.x ) / ( uGlowRect.y - uGlowRect.x );

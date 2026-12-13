@@ -126,7 +126,7 @@ export function buildQB(C) {
     B.skin.add(calf, { color: SKIN, weights: lW, detail: 6 });
     // crew sock (rolled top)
     const sock = body.limb(sd, {
-      cx: L.hipX, topY: sockTop, botY: sockBot, rows: 14, cols: 22,
+      cx: L.hipX, topY: sockTop, botY: sockBot, rows: 10, cols: 18,
       radius: (y, th) => legR(y, th) + 0.005 * k + 0.003 * k * gauss(y, sockTop - 0.008 * k, 0.008 * k),
     });
     const ss = shell(sock, 0.004 * k, { rimV0: false, rimV1: true, rimU: false });
@@ -202,7 +202,7 @@ function buildQBHair(C, info) {
   const onHair = (d, off) => { const t = rayHit(hairSDF, C0[0], C0[1], C0[2], d[0], d[1], d[2], -off, 0.42); return [C0[0] + d[0] * t, C0[1] + d[1] * t, C0[2] + d[2] * t]; };
   const nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
   const rng = C.ctx.layout.makeRng(211);
-  const strand = (dirs, { w, t, off, wave = 0.012, waves = 1.5, phase = 0, rows = 14, cols = 6, lift = 0 }) => {
+  const strand = (dirs, { w, t, off, wave = 0.012, waves = 1.5, phase = 0, rows = 10, cols = 5, lift = 0 }) => {
     // dirs: control directions; path = rays through the interpolated directions hitting the hair surface
     const n = dirs.length - 1;
     const pts = [];

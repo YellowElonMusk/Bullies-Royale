@@ -77,6 +77,8 @@ export class Animator {
     this.yaw = 0; // root yaw (world), set by director
     this.t = 0;
     this.stepScale = 1;
+    /** optional {cx, cz, half}: planted feet never leave this square (ring apron / ropes) */
+    this.bounds = null;
   }
 
   /** Switch to a keyframe track (or null for locomotion) with a crossfade of `fade` seconds. */
@@ -206,7 +208,7 @@ export class Animator {
       F.home.y = floor;
       const target = this.legW * (1 - smoothstep(0.05, 0.2, F.fkH));
       if (!F.init || (F.w < 0.02 && target > 0.02)) { // touchdown / first frame: plant where the FK foot is
-        F.plant.copy(F.home); F.yaw = F.homeYaw; F.swing = false; F.init = true;
+        F.plant.copy(F.home); this.clampXZ(F.plant); F.yaw = F.homeYaw; F.swing = false; F.init = true;
         F.pos.copy(F.plant); F.curYaw = F.yaw;
       }
       F.w = target;
@@ -235,6 +237,7 @@ export class Animator {
         F.s = Math.min(1, F.s + (dt > 0 ? dt / F.dur : 0));
         const u = EASE.io(F.s);
         _w.copy(F.home).addScaledVector(this.vel, lead * F.dur * (1 - F.s));
+        this.clampXZ(_w);
         F.pos.lerpVectors(F.from, _w, u);
         F.curYaw = F.fromYaw + wrap(F.homeYaw - F.fromYaw) * u;
         F.lift = Math.sin(F.s * Math.PI) * clamp(0.06 + speed * 0.035, 0.06, 0.2);
@@ -284,8 +287,16 @@ export class Animator {
     }
   }
 
+  clampXZ(v) {
+    const b = this.bounds;
+    if (!b) return;
+    v.x = clamp(v.x, b.cx - b.half, b.cx + b.half);
+    v.z = clamp(v.z, b.cz - b.half, b.cz + b.half);
+  }
+
   stepErr(F, lead) {
     _w.copy(F.home).addScaledVector(this.vel, lead * F.dur);
+    this.clampXZ(_w);
     return Math.hypot(_w.x - F.plant.x, _w.z - F.plant.z);
   }
 

@@ -56,13 +56,13 @@ void main() {
   float trail = clamp( abs( spd ) * 0.12, 2.5, 6.0 ) / L;
   vec3 tail = lanePos( s - sign( spd ) * trail );
   // ends of segment lanes: fade in/out instead of popping
-  float fade = aLaneA.x < 0.5 ? smoothstep( 0.0, 0.04, s ) * smoothstep( 1.0, 0.96, s ) * step( trail, s ) : 1.0;
+  float fade = aLaneA.x < 0.5 ? smoothstep( 0.0, 0.04, s ) * ( 1.0 - smoothstep( 0.96, 1.0, s ) ) * step( trail, s ) : 1.0;
   vec3 dir = normalize( head - tail );
   vec3 toCam = cameraPosition - head;
   float towards = dot( dir, normalize( toCam ) );
   float kind = aCar.z;
-  vec3 headC = vec3( 1.0, 0.92, 0.8 ) * 6.0;
-  vec3 tailC = vec3( 1.0, 0.06, 0.03 ) * 5.0;
+  vec3 headC = vec3( 1.0, 0.92, 0.8 ) * 7.0;
+  vec3 tailC = vec3( 1.0, 0.06, 0.03 ) * 6.0;
   vec3 col = mix( tailC, headC, smoothstep( -0.15, 0.15, towards ) );
   if ( kind > 0.5 && kind < 1.5 ) col = vec3( 1.0, 0.55, 0.05 ) * 5.0;
   if ( kind > 1.5 ) col = mix( vec3( 0.1, 0.3, 1.0 ), vec3( 1.0, 0.05, 0.05 ), step( 0.5, fract( uTime * 2.0 + aCar.w ) ) ) * 7.0;
@@ -72,12 +72,22 @@ void main() {
   // camera-facing ribbon: offset perpendicular to the streak and the view ray, >= ~1.3 px wide
   vec3 hv = ( viewMatrix * vec4( head, 1.0 ) ).xyz, tv = ( viewMatrix * vec4( tail, 1.0 ) ).xyz;
   vec3 ax = hv - tv;
-  vec3 side = normalize( cross( ax + vec3( 1e-4 ), mvPosition.xyz ) );
+  // cars driving straight at / away from the camera project to a point: the cross product degenerates,
+  // so fall back to a fixed side vector, and always pad the streak along its screen axis by ~w so an
+  // end-on car still draws as a round lamp
+  vec3 vd = normalize( mvPosition.xyz );
+  vec3 cr = cross( ax, vd );
+  float crl = length( cr );
+  vec3 side = crl > 1e-4 ? cr / crl : vec3( 0.0, 1.0, 0.0 );
+  vec3 along = normalize( cross( vd, side ) );
   float depth = max( - mvPosition.z, 1.0 );
   float pxW = 2.0 * depth / ( projectionMatrix[ 1 ][ 1 ] * uViewH );
-  float w = max( 0.45, pxW * 0.8 );
-  vColor *= min( 1.0, 0.45 / w + 0.25 ); // sub-pixel cars dim instead of thinning (no flicker)
-  mvPosition.xyz += side * position.y * w;
+  // ~1 m wide up close (twin lamps + halo), never thinner than ~1.2 px far away
+  float w = max( 1.0, pxW * 1.2 );
+  vColor *= min( 1.0, 1.0 / w + 0.25 ); // sub-pixel cars dim instead of thinning (no flicker)
+  // up close a light streak without a body reads as a floating slab: fade cars out near the lens
+  vColor *= smoothstep( 12.0, 40.0, depth );
+  mvPosition.xyz += side * position.y * w + along * ( position.x - 0.5 ) * w * 1.6 * sign( dot( along, ax ) + 1e-6 );
   // stretch the head a little past the car so it reads as a lamp, not a line end
   vQ = vec2( position.x, position.y );
   gl_Position = projectionMatrix * mvPosition;
@@ -88,9 +98,11 @@ void main() {
 #include <fog_pars_fragment>
 varying vec2 vQ; varying vec3 vColor;
 void main() {
-  float across = 1.0 - abs( vQ.y );
+  // hot core + soft halo across the streak, brightest at the lamp end
+  float d = abs( vQ.y );
+  float across = exp( - d * d * 14.0 ) + 0.22 * ( 1.0 - d );
   float along = vQ.x;
-  float a = across * across * ( 0.12 + 0.88 * pow( along, 3.0 ) );
+  float a = across * ( 0.12 + 0.88 * along * along * along );
   gl_FragColor = vec4( vColor * a, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

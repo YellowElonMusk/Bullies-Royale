@@ -149,7 +149,8 @@ function step(dt) {
   for (const u of updaters) u.update?.(dt, t);
   for (const f of ctx.fighters) f.update?.(dt, t);
   ctx.fight?.update?.(dt, t);
-  director?.update?.(dt, t);
+  // A pinned debug / world-taste camera owns the lens; the director pauses (the menu falls back to its own timeline).
+  if (!debugCam) director?.update?.(dt, t);
   if (debugCam) {
     camera.position.copy(debugCam.pos); camera.lookAt(debugCam.look);
     if (debugCam.fov && camera.fov !== debugCam.fov) { camera.fov = debugCam.fov; camera.updateProjectionMatrix(); }
