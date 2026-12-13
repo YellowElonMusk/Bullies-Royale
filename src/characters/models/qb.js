@@ -126,7 +126,7 @@ export function buildQB(C) {
         return r;
       },
     });
-    const ps = shell(leg, 0.005 * k, { rimV0: true, rimV1: false, rimU: false });
+    const ps = shell(leg, 0.005 * k, { rimV0: true, rimV1: false, rimU: false, innerRows: [0, 4] }); // lining only at the hem
     B.cloth.add(ps.outer, { uv: (u, y) => A.uv('legs', u, (y - lBot) / (lTop - lBot)), weights: lW, detail: 3.5 });
     B.cloth.add(ps.inner, { color: 0x8c8270, weights: lW });
     // bare calf between the pants hem and the sock
@@ -137,7 +137,7 @@ export function buildQB(C) {
       cx: L.hipX, topY: sockTop, botY: sockBot, rows: 10, cols: 18,
       radius: (y, th) => legR(y, th) + 0.005 * k + 0.003 * k * gauss(y, sockTop - 0.008 * k, 0.008 * k),
     });
-    const ss = shell(sock, 0.004 * k, { rimV0: false, rimV1: true, rimU: false });
+    const ss = shell(sock, 0.004 * k, { rimV0: false, rimV1: true, rimU: false, innerRows: [7, 9] });
     B.knit.add(ss.outer, { uv: (u, y) => A.uv('misc', u, (y - sockBot) / (sockTop - sockBot)), weights: lW, detail: 22 });
     B.knit.add(ss.inner, { color: 0xd8d2c6, weights: lW });
     chunkySneaker(C, sd, {
@@ -328,7 +328,6 @@ function paintBase(A, { base, y0, y1, L, k, NAVY, CREAM, WHITE, PANTS, yBelt0, y
     g.fillStyle = hex(PANTS); g.fillRect(0, Y(yJ), w, h - Y(yJ));
     speckle(g, w, h, 31, 4000, 0.06);
     at(0, L.crotchY + 0.06 * k, (g) => { dirt(g, 0, 0, 0.12, 0.06, { seed: 3, alpha: 0.3 }); });
-    at(Math.PI - 0.35, L.crotchY + 0.03 * k, (g) => { dirt(g, 0.0, 0, 0.1, 0.05, { seed: 4, alpha: 0.16 }); });
     // fly seam + belt loops
     g.strokeStyle = 'rgba(80,65,45,0.5)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(X(0.03, yJ), Y(yJ)); g.lineTo(X(0.03, L.crotchY + 0.02 * k), Y(L.crotchY + 0.02 * k)); g.stroke();

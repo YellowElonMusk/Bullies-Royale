@@ -205,7 +205,7 @@ export function rawSurface(posArr, idxArr, uvArr = null, norArr = null) {
  * Thickness for an open grid surface: returns { outer, inner } where inner = offset copy (flipped) plus rims
  * on the open boundaries (rows 0/rows when not collapsed, cols 0/cols when not wrapped).
  */
-export function shell(s, t, { rimV0 = true, rimV1 = true, rimU = !s.wrapU } = {}) {
+export function shell(s, t, { rimV0 = true, rimV1 = true, rimU = !s.wrapU, innerRows = null } = {}) {
   const { pos, nor, n, rows, cols } = s;
   const W = cols + 1;
   const ip = [], inn = [], iuv = [], iidx = [];
@@ -214,7 +214,12 @@ export function shell(s, t, { rimV0 = true, rimV1 = true, rimU = !s.wrapU } = {}
     inn.push(-nor[k * 3], -nor[k * 3 + 1], -nor[k * 3 + 2]);
     iuv.push(s.uv[k * 2], s.uv[k * 2 + 1]);
   }
-  for (let q = 0; q < s.idx.length; q += 3) iidx.push(s.idx[q], s.idx[q + 2], s.idx[q + 1]);
+  // innerRows [lo, hi]: only grid rows lo..hi get an inside face (e.g. a lining band at an open hem: the rest of
+  // the inside of a tube can never be seen, and the full copy doubled the triangle count)
+  for (let q = 0; q < s.idx.length; q += 3) {
+    if (innerRows) { const row = Math.floor(q / 3 / (2 * cols)); if (row < innerRows[0] || row > innerRows[1]) continue; }
+    iidx.push(s.idx[q], s.idx[q + 2], s.idx[q + 1]);
+  }
   // rims: quads between an outer boundary loop and its inner copy
   const rim = (list) => {
     const base = ip.length / 3;

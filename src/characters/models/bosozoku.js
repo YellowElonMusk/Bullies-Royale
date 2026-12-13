@@ -139,7 +139,7 @@ export function buildBosozoku(C) {
       const hb = Math.max(bBot, shoeTop(dz));
       leg.pos[i * 3 + 1] = lerp(hb, yBlend, f) + 0.01 * k * Math.sin(f * 16 + dz * 60) * (1 - f);
     }
-    const ps = shell(leg, 0.005 * k, { rimV0: true, rimV1: false, rimU: false });
+    const ps = shell(leg, 0.005 * k, { rimV0: true, rimV1: false, rimU: false, innerRows: [0, 5] }); // lining only at the hem
     B.cloth.add(ps.outer, { uv: (u, y) => A.uv('legs', u, clamp((y - lBot) / (lTop - lBot), 0, 1)), weights: lW, detail: 3 });
     B.cloth.add(ps.inner, { color: 0x0e0d10, weights: lW });
     chunkySneaker(C, sd, {
@@ -343,7 +343,7 @@ function buildBzHair(C, info) {
   const cap = blobCap(info, {
     hairline: HL, feather: 0.05, base: baseOff, k: kBlend, blob: mass,
     ridge: (d) => { const [phi, lat] = angOf(d); return tuft(phi, lat) * smooth(-0.7, 0.2, lat); },
-    rows: Math.round(36 * C.lod), cols: Math.round(70 * C.lod),
+    rows: Math.round(34 * C.lod), cols: Math.round(64 * C.lod),
   });
   const C0 = info.C;
   const angP = (p) => { const q = info.toRef(p); return [Math.atan2(q[0] - C0[0], q[2] - C0[2]), Math.atan2(q[1] - C0[1], Math.hypot(q[0] - C0[0], q[2] - C0[2]))]; };
@@ -390,7 +390,7 @@ function buildBzHair(C, info) {
     n++;
     const back = -0.45 - 0.3 * Math.cos(phi);
     // flat tufts laid back along the mass with the tips lifting, not cones standing out (that read as a hedgehog)
-    add(phi, lat, { len: 0.04 + rng() * 0.025, w: 0.024 + rng() * 0.008, t: 0.0042, rootOff: 0.004, heading: [0.55, 0.05, back * 1.4, 0], bend: [Math.sin(phi) * 0.2, -0.35, -0.5], bendAmt: 0.25 + rng() * 0.15, rows: 6 });
+    add(phi, lat, { len: 0.04 + rng() * 0.025, w: 0.024 + rng() * 0.008, t: 0.0042, rootOff: 0.004, heading: [0.55, 0.05, back * 1.4, 0], bend: [Math.sin(phi) * 0.2, -0.35, -0.5], bendAmt: 0.25 + rng() * 0.15, rows: 5, cols: 4 });
   }
   return hairSDF;
 }
