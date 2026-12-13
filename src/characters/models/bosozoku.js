@@ -7,7 +7,7 @@
 // sunglasses pushed up on the head, hoop earrings, a plaster on the left cheek, a cigarette in the right corner of
 // the mouth (ember = tiny emissive mesh, flickered in bullies.js update). Chin up, heavy-lidded bored stare.
 import { smooth, gauss, lerp, clamp, TAU, grid, rigid, shell, curve, capR, sweep, splinePath, MeshBuilder } from './kit.js';
-import { addHead } from './assemble.js';
+import { addHead, tuckUnderHead } from './assemble.js';
 import { arcTable } from './body.js';
 import { blobCap, refToRig, dir, spike, sdEllipsoid, sminH } from './hair.js';
 import { rayHit, HEAD_HERO } from './head.js';
@@ -36,7 +36,7 @@ export function buildBosozoku(C) {
   const SKIN = 0xd6a07a; // sun-tanned (sheet), a touch darker than the roster swatch
   const RED = 0x8e1820; // sleeve panel / sun disc
   const TANK = 0xbab8b2; // washed cool light-grey tank top
-  const TROUSER = 0x141216;
+  const TROUSER = 0x0f0e11;
   const cY = L.clavY;
 
   // ------------------------------------------------------------------ base torso: trousers top (cloth) + tank top; skin above the neckline
@@ -104,7 +104,7 @@ export function buildBosozoku(C) {
 
   // ------------------------------------------------------------------ very wide pleated trousers breaking over chunky trainers
   const bTop = L.hipY + 0.08 * k, bBot = L.ankleY - 0.05 * k;
-  const yBlend = L.ankleY + 0.17 * k;
+  const yBlend = L.ankleY + 0.2 * k;
   const legCX = L.hipX + 0.03 * k;
   const bR = curve([[bBot, 0.118], [L.ankleY + 0.1 * k, 0.122], [L.kneeY - 0.15 * k, 0.128], [L.kneeY, 0.13], [L.kneeY + 0.2 * k, 0.134], [L.hipY - 0.06 * k, 0.138], [L.hipY + 0.06 * k, 0.13]]);
   const legRad = (y, th) => {
@@ -112,7 +112,14 @@ export function buildBosozoku(C) {
     r *= 1 - 0.12 * Math.max(0, -Math.sin(th)) * smooth(L.kneeY - 0.2 * k, L.hipY, y); // inner leg drapes in
     r += 0.006 * Math.exp(-((th / 0.1) ** 2)) * smooth(bBot + 0.1 * k, L.kneeY, y); // pressed front crease
     r += 0.005 * Math.sin(th * 9 + 0.6) * smooth(L.hipY - 0.2 * k, L.hipY, y) * Math.max(0, Math.cos(th)); // front pleats
-    r += 0.007 * Math.sin(th * 5 + y * 23) * smooth(L.kneeY, bBot, y); // soft drape folds toward the hem
+    // heavy drape: long tube folds hanging from the seat and the knee, their phase drifting slowly down the leg,
+    // growing toward the hem where the cloth piles up (the sheet's trousers hang in deep vertical folds)
+    const lower = smooth(L.kneeY + 0.1 * k, bBot + 0.1 * k, y);
+    r += (0.004 + 0.011 * lower) * Math.sin(th * 5 + 0.6 + 0.9 * Math.sin(y * 7 / k + th));
+    r += 0.005 * lower * Math.sin(th * 9 + 2.0 + y * 11 / k);
+    // the break: horizontal stacking folds over the trainer, and the leg widening as it pools
+    const brk = smooth(L.ankleY + 0.26 * k, L.ankleY + 0.04 * k, y);
+    r += brk * (0.012 + 0.008 * Math.sin((y - bBot) * 70 / k + th * 2.5));
     return r;
   };
   // the hem rests on the trainer: front edge lifted over the instep, back edge nearly on the ground
@@ -130,7 +137,7 @@ export function buildBosozoku(C) {
       const dz = leg.pos[i * 3 + 2];
       const f = (y - bBot) / (yBlend - bBot);
       const hb = Math.max(bBot, shoeTop(dz));
-      leg.pos[i * 3 + 1] = lerp(hb, yBlend, f) + 0.006 * k * Math.sin(f * 14 + dz * 60) * (1 - f);
+      leg.pos[i * 3 + 1] = lerp(hb, yBlend, f) + 0.01 * k * Math.sin(f * 16 + dz * 60) * (1 - f);
     }
     const ps = shell(leg, 0.005 * k, { rimV0: true, rimV1: false, rimU: false });
     B.cloth.add(ps.outer, { uv: (u, y) => A.uv('legs', u, clamp((y - lBot) / (lTop - lBot), 0, 1)), weights: lW, detail: 3 });
@@ -153,7 +160,7 @@ export function buildBosozoku(C) {
     const onLeg = (th, y, off) => { const r = legRad(y, th) + off; return [sd * (legCX + Math.sin(th) * r), y, Math.cos(th) * r]; };
     const p0 = base(-0.95, yB0 - 0.006 * k, 0.012 * k);
     const pts = [p0, onLeg(0.85, L.hipY - 0.1 * k, 0.012 * k), onLeg(1.25, L.hipY - 0.24 * k, 0.014 * k), onLeg(1.7, L.hipY - 0.27 * k, 0.014 * k),
-      onLeg(2.2, L.hipY - 0.17 * k, 0.012 * k), base(-2.45, L.hipY - 0.01 * k, 0.012 * k)];
+      onLeg(2.3, L.hipY - 0.17 * k, 0.012 * k), onLeg(2.72, L.hipY - 0.045 * k, 0.012 * k)];
     const path = splinePath(pts);
     const N = 24, lnk = 0.024 * k, wid = 0.014 * k, wire = 0.0032 * k;
     const lW = body.legWeights(sd, { hipBlend: 0.75 });
@@ -177,10 +184,17 @@ export function buildBosozoku(C) {
       }, { wrapU: true });
       B.metal.add(ring, { color: 0xc4c6cc, weights: lW });
     }
+    // the wallet the chain runs to: top edge showing out of the right back pocket
+    const wc = onLeg(2.78, L.hipY - 0.07 * k, 0.004 * k);
+    const nrmX = sd * Math.sin(2.78), nrmZ = Math.cos(2.78);
+    const wal = grid(2, 4, (u, v) => [wc[0] + nrmZ * (u - 0.5) * 0.085 * k, wc[1] + (v - 0.5) * 0.05 * k, wc[2] - nrmX * (u - 0.5) * 0.085 * k], { orient: [nrmX, 0, nrmZ] });
+    const ws = shell(wal, 0.012 * k);
+    B.leather.add(ws.outer, { color: 0x1b1512, weights: lW }); B.leather.add(ws.inner, { color: 0x120e0c, weights: lW });
   }
 
   // ------------------------------------------------------------------ neck + thin chain necklace
-  B.skin.add(body.neckSurface({ r0: 0.066, r1: 0.056, rTop: 0.052 }), { color: SKIN, weights: body.neckWeights(), detail: 6 });
+  const neckS = body.neckSurface({ r0: 0.066, r1: 0.058, rTop: 0.054, rows: 16, cols: 28 });
+  B.skin.add(neckS, { color: SKIN, weights: body.neckWeights(), detail: 6 });
   {
     const pts = [];
     for (let i = 0; i <= 40; i++) {
@@ -198,10 +212,7 @@ export function buildBosozoku(C) {
     head: {
       ...HEAD_HERO,
       scale: 1.04, chinUp: 0.13,
-      mandible: [0.015, -0.046, 0.064, 0.053, -0.03, -0.018, 0.012, 0.014],
-      gonion: [0.053, -0.03, -0.02, 0.015, 0.018, 0.019],
-      chin: [0, -0.046, 0.07, 0.021, 0.017, 0.017],
-      cheek: null, zygo: [0.043, 0.058, 0.054, 0.066, 0.052, 0.008, 0.005, 0.0055],
+
       eye: { ...HEAD_HERO.eye, tilt: 0.09 },
       browShape: { inner: [0.011, 0.0735], mid: [0.034, 0.078], outer: [0.057, 0.0765], thick: 0.0042, depth: 0.0028, taper: 0.55 },
       mouth: { ...HEAD_HERO.mouth, w: 0.046 },
@@ -209,10 +220,11 @@ export function buildBosozoku(C) {
     },
     expr: {
       // bored-dangerous: heavy upper lids, brows low, right side of the mouth pulled by the cigarette
-      neutral: { lidU: 0.6, lidL: 0.3, browInL: -0.45, browInR: -0.45, sneerR: 0.35, smileR: 0.1, smileL: -0.1 },
-      smug: { smileR: 0.85, smileL: 0.05, sneerR: 0.5, lidU: 0.62, lidL: 0.34, browOutL: 0.5, browInR: -0.5, cheekR: 0.5 },
+      neutral: { lidU: 0.66, lidL: 0.42, browInL: -0.45, browInR: -0.45, sneerR: 0.35, smileR: 0.1, smileL: -0.1 },
+      smug: { smileR: 0.85, smileL: 0.05, sneerR: 0.5, lidU: 0.68, lidL: 0.44, browOutL: 0.5, browInR: -0.5, cheekR: 0.5 },
     },
   });
+  tuckUnderHead(info, neckS);
   const W = rigid('head');
   const hairSDF = buildBzHair(C, info);
   const onHair = (d, off) => { const c0 = info.C; const t = rayHit(hairSDF, c0[0], c0[1], c0[2], d[0], d[1], d[2], -off, 0.42); return [c0[0] + d[0] * t, c0[1] + d[1] * t, c0[2] + d[2] * t]; };
@@ -221,16 +233,17 @@ export function buildBosozoku(C) {
   {
     const FRAME = 0x111114;
     const lens = (sd) => {
-      const phi = sd * 0.36, lat = 0.98;
+      const phi = sd * 0.34, lat = 1.0;
       const d = dir(phi, lat);
       const P = onHair(d, 0.0);
       // lens plane: X across the face (horizontal), normal tipped from the scalp normal towards forward-up
-      let n = [d[0] * 0.45, d[1] * 0.45 + 0.5, d[2] * 0.45 + 0.75]; const nl = Math.hypot(...n); n = n.map((c) => c / nl);
-      let X = [Math.cos(phi) * sd, 0, -Math.sin(phi) * sd];
+      // pushed back: the lenses rest on the hair (normal ~ the scalp normal, tipped a little forward)
+      let n = [d[0], d[1] + 0.1, d[2] + 0.32]; const nl = Math.hypot(...n); n = n.map((c) => c / nl);
+      let X = [Math.cos(phi), 0, -Math.sin(phi)]; // +X across; pt() mirrors x by sd (outer edge = th 0 on both)
       const xd = X[0] * n[0] + X[2] * n[2]; X = [X[0] - n[0] * xd, X[1] - n[1] * xd, X[2] - n[2] * xd]; const xl = Math.hypot(...X); X = X.map((c) => c / xl);
       const Y = [n[1] * X[2] - n[2] * X[1], n[2] * X[0] - n[0] * X[2], n[0] * X[1] - n[1] * X[0]];
       const a = 0.027, b = 0.019;
-      const C2 = [P[0] + n[0] * 0.012 + Y[0] * 0.012, P[1] + n[1] * 0.012 + Y[1] * 0.012, P[2] + n[2] * 0.012 + Y[2] * 0.012];
+      const C2 = [P[0] + n[0] * 0.006, P[1] + n[1] * 0.006, P[2] + n[2] * 0.006];
       const pt = (th, s, lift = 0) => {
         const c = Math.cos(th), sn = Math.sin(th);
         const r = 1 / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(sn), 4), 0.25); // superellipse
@@ -250,7 +263,8 @@ export function buildBosozoku(C) {
     B.metal.add(refToRig(info, sweep(8, 5, splinePath([lL.inner, mid, lR.inner]), () => [0.0024, 0.003], { up0: lL.d })), { color: FRAME, weights: W });
     for (const [sd, l] of [[1, lL], [-1, lR]]) {
       const tp = [l.outer];
-      for (let i = 1; i <= 5; i++) { const f = i / 5; tp.push(onHair(dir(sd * lerp(0.8, 1.6, f), lerp(0.92, 0.55, f)), 0.002)); }
+      // arms run back along the sides and tuck into the hair above the ears
+      for (let i = 1; i <= 5; i++) { const f = i / 5; tp.push(onHair(dir(sd * lerp(0.78, 1.8, f), lerp(0.9, 0.56, f)), lerp(0.003, -0.007, f * f))); }
       B.metal.add(refToRig(info, sweep(14, 5, splinePath(tp), () => [0.002, 0.0035], { up0: [0, 1, 0] })), { color: FRAME, weights: W });
     }
   }
@@ -301,14 +315,14 @@ export function buildBosozoku(C) {
   }
 
   // ------------------------------------------------------------------ textures
-  paintEye(A, { iris: 0x3b2a1c, irisFrac: 0.5, pupil: 0.42, seed: 9 });
+  paintEye(A, { iris: 0x3b2a1c, irisFrac: 0.56, pupil: 0.42, seed: 9 });
   paintFaceBase(A, { extra: (g, w, h, uvAt) => paintBzFace(g, w, h, uvAt) });
   paintBase(A, { base, y0, yN, L, k, TANK, TROUSER, SKIN, yB0, yB1 });
   J.paintBody((g, w, h, M) => paintSukajan(g, w, h, M, { BLACK, GOLD, RED, CREAM, L, k }));
   paintSleeves(A, { CREAM, RED, BLACK, k, sTop: J.sTop, sBot: J.sBot });
   paintTrousers(A, { TROUSER, lBot, lTop, L, k });
 
-  return { info, defaultExpr: 'neutral', glow, materialOpts: { hairGloss: 0.12 } };
+  return { info, defaultExpr: 'neutral', glow, materialOpts: { hairGloss: 0.03, hairDetail: 'strand', hairSheen: 0xe6c88a, clothSheen: 0.35 } };
 }
 buildBosozoku.layout = LAYOUT_BZ;
 
@@ -316,25 +330,35 @@ buildBosozoku.layout = LAYOUT_BZ;
 function buildBzHair(C, info) {
   const { B } = C;
   const W = rigid('head');
-  const ROOT = 0x3a2a1a, MID = 0xb98a3e, TIP = 0xe9c983;
+  // sheet: bleached blond, spiky and textured all over (not a smooth helmet), dark roots showing through
+  const ROOT = 0x2e2015, BASE = 0x8a6a3c, MID = 0xc29a55, TIP = 0xead08f;
   const HL = [[0, 0.76], [0.4, 0.8], [0.8, 0.66], [1.1, 0.4], [1.3, 0.08], [1.45, -0.2], [1.62, -0.26], [1.8, -0.12], [2.15, -0.3], [2.5, -0.62], [2.85, -0.82], [Math.PI, -0.88]];
   const mass = (x, y, z) => sminH(sdEllipsoid(0, 0.122, -0.012, 0.094, 0.078, 0.106, 0.12)(x, y, z), sdEllipsoid(0, 0.06, -0.05, 0.09, 0.07, 0.08)(x, y, z), 0.03);
   const baseOff = 0.011, kBlend = 0.035;
   const hairSDF = (x, y, z) => sminH(info.sdf(x, y, z) - baseOff, mass(x, y, z), kBlend);
   const rng = C.ctx.layout.makeRng(307);
+  const angOf = (d) => [Math.atan2(d[0], d[2]), Math.asin(clamp(d[1], -1, 1))];
+  // chunky tufts in the cap itself (low frequency: the old fine ridge aliased into a herringbone)
+  const tuft = (phi, lat) => 0.0045 * Math.sin(phi * 8 + lat * 6 + 0.7) + 0.0028 * Math.sin(phi * 13 - lat * 9 + 2.1);
   const cap = blobCap(info, {
     hairline: HL, feather: 0.05, base: baseOff, k: kBlend, blob: mass,
-    ridge: (d) => 0.0022 * Math.sin(Math.atan2(d[0], d[2]) * 17 + 5 * d[1]) * smooth(-0.6, 0.4, d[1]),
-    rows: Math.round(36 * C.lod), cols: Math.round(60 * C.lod),
+    ridge: (d) => { const [phi, lat] = angOf(d); return tuft(phi, lat) * smooth(-0.7, 0.2, lat); },
+    rows: Math.round(36 * C.lod), cols: Math.round(70 * C.lod),
   });
   const C0 = info.C;
-  const latOf = (p) => { const q = info.toRef(p); return Math.atan2(q[1] - C0[1], Math.hypot(q[0] - C0[0], q[2] - C0[2])); };
-  const lonOf = (p) => { const q = info.toRef(p); return Math.atan2(q[0] - C0[0], q[2] - C0[2]); };
-  B.hair.add(refToRig(info, cap), {
-    color: (p) => { const la = latOf(p), lo = lonOf(p); const streak = 0.5 + 0.5 * Math.sin(lo * 21 + la * 7); return mixHex(mixHex(ROOT, MID, 0.35 + 0.65 * smooth(1.45, 0.9, la)).slice(), TIP, 0.35 * streak * smooth(1.3, 0.3, la)); },
-    weights: W, detail: 14,
-  });
-  const sCol = (p, u, v) => (v < 0.12 ? mixHex(ROOT, MID, v / 0.12) : mixHex(MID, TIP, smooth(0.2, 0.95, v) * 0.9));
+  const angP = (p) => { const q = info.toRef(p); return [Math.atan2(q[0] - C0[0], q[2] - C0[2]), Math.atan2(q[1] - C0[1], Math.hypot(q[0] - C0[0], q[2] - C0[2]))]; };
+  // cap: dark roots along the parting / crown and in the tuft valleys, bleached ends elsewhere
+  const capCol = (p) => {
+    const [lo, la] = angP(p);
+    const val = 0.5 + 0.5 * Math.sin(lo * 8 + la * 6 + 0.7);
+    const part = Math.exp(-Math.pow((lo - 0.12) / 0.08, 2)) * smooth(0.8, 1.2, la) + smooth(1.25, 1.5, la);
+    const streak = 0.5 + 0.5 * Math.sin(lo * 21 + la * 7);
+    let c = mixHex(BASE, MID, 0.25 + 0.6 * val);
+    c = mixHex(c, TIP, 0.35 * streak * val);
+    return mixHex(c, ROOT, Math.min(0.85, 0.75 * part + 0.55 * Math.pow(1 - val, 1.5)));
+  };
+  B.hair.add(refToRig(info, cap), { color: capCol, weights: W, detail: 14 });
+  const sCol = (p, u, v) => (v < 0.22 ? mixHex(ROOT, BASE, v / 0.22) : mixHex(MID, TIP, smooth(0.25, 0.95, v) * 0.9));
   const add = (phi, lat, o) => B.hair.add(refToRig(info, spike(info, phi, lat, { rootOff: 0.002, rows: 7, cols: 5, ...o })), { color: sCol, weights: W, detail: 14 });
   // fringe: messy strands falling to the brows, parted slightly off-centre
   for (let i = 0; i < 10; i++) {
@@ -345,13 +369,28 @@ function buildBzHair(C, info) {
   for (const sd of [1, -1]) {
     for (let i = 0; i < 9; i++) {
       const phi = sd * lerp(0.95, 2.25, i / 8 + (rng() - 0.5) * 0.05), lat = lerp(0.75, 0.3, (i % 3) / 2) + (rng() - 0.5) * 0.08;
-      add(phi, lat, { len: 0.075 + rng() * 0.03, w: 0.028 + rng() * 0.008, t: 0.005, heading: [0.12, -1, -0.05, sd * 0.06], bend: [sd * 0.35, -0.5, -0.05], bendAmt: 0.25 });
+      add(phi, lat, { len: 0.075 + rng() * 0.03, w: 0.028 + rng() * 0.008, t: 0.005, heading: [0.35, -1, -0.05, sd * 0.06], bend: [sd * 0.45, -0.3, -0.05], bendAmt: 0.3 });
     }
   }
   // back: long layered nape (wolf-cut tail), flicking out at the ends
   for (let i = 0; i < 11; i++) {
     const phi = Math.PI + lerp(-0.9, 0.9, i / 10), lat = (i % 2 ? 0.45 : 0.15) + (rng() - 0.5) * 0.1;
-    add(phi, lat, { len: 0.1 + rng() * 0.035, w: 0.03 + rng() * 0.006, t: 0.005, heading: [0.12, -1, -0.12, 0], bend: [Math.sin(phi) * 0.3, -0.4, -0.5], bendAmt: 0.3 });
+    add(phi, lat, { len: 0.1 + rng() * 0.035, w: 0.03 + rng() * 0.006, t: 0.005, heading: [0.3, -1, -0.12, 0], bend: [Math.sin(phi) * 0.3, -0.2, -0.6], bendAmt: 0.35 });
+  }
+  // spikes all over the top, crown and back: stiff tufts standing out of the mass and swept back, so the outline
+  // is broken everywhere (kept clear of the sunglasses resting on the front of the hair)
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0, n = 0; i < 90 && n < 44; i++) {
+    const z = 1 - (i + 0.5) / 90; // hemisphere: up the cap
+    const lat = Math.asin(z) * 1.05 + (rng() - 0.5) * 0.08;
+    const phi = ((i * golden) % TAU) - Math.PI;
+    if (lat < 0.25) continue;
+    if (Math.abs(phi) < 0.8 && lat > 0.75 && lat < 1.2) continue; // sunglasses
+    if (Math.abs(phi) < 0.75 && lat < 0.95) continue; // fringe zone
+    n++;
+    const back = -0.45 - 0.3 * Math.cos(phi);
+    // flat tufts laid back along the mass with the tips lifting, not cones standing out (that read as a hedgehog)
+    add(phi, lat, { len: 0.04 + rng() * 0.025, w: 0.024 + rng() * 0.008, t: 0.0042, rootOff: 0.004, heading: [0.55, 0.05, back * 1.4, 0], bend: [Math.sin(phi) * 0.2, -0.35, -0.5], bendAmt: 0.25 + rng() * 0.15, rows: 6 });
   }
   return hairSDF;
 }
@@ -443,7 +482,7 @@ function paintSukajan(g, w, h, M, { BLACK, GOLD, RED, CREAM, L, k }) {
   const pal = { gold: GOLD, dark: 0x2a1c0c, light: 0xf2d68c, red: RED };
   for (const sd of [1, -1]) {
     const th = sd > 0 ? 0.74 : TAU - 0.74;
-    M.at(th, L.pecY - 0.06 * k, (g) => { g.save(); g.scale(sd * 0.115 * k, 0.115 * k); dragon(g, pal, sd > 0 ? 7 : 8); g.restore(); });
+    M.at(th, L.pecY - 0.085 * k, (g) => { g.save(); g.scale(sd * 0.148 * k, 0.148 * k); dragon(g, pal, sd > 0 ? 7 : 8); g.restore(); });
   }
   // back: gold 暴走族 over a plain red sun disc and gold waves (no rays)
   M.at(Math.PI, L.armpitY + 0.06 * k, (g) => {
@@ -475,11 +514,11 @@ function paintSleeves(A, { CREAM, RED, BLACK, k, sTop, sBot }) {
       for (let i = 0; i < 12; i++) { const y = h * (0.64 + i * 0.024); g.beginPath(); g.moveTo(w * 0.15, y); g.bezierCurveTo(w * 0.35, y + 8, w * 0.5, y - 6, w * 0.62, y + 2); g.stroke(); }
       for (let i = 0; i < 6; i++) { const y = h * (0.42 + i * 0.03); g.beginPath(); g.moveTo(w * 0.32, y); g.quadraticCurveTo(w * 0.45, y + 6, w * 0.6, y); g.stroke(); }
       // outer red panel (shoulder to cuff) with black piping and a cream check print
-      const x0 = w * 0.665, x1 = w * 0.835;
+      const x0 = w * 0.64, x1 = w * 0.93; // outer + back of the sleeve (visible from behind and at the front edge)
       g.fillStyle = hex(RED); g.fillRect(x0, 0, x1 - x0, h);
       g.fillStyle = 'rgba(240,225,190,0.5)';
-      const cs = (x1 - x0) / 4;
-      for (let yy = 0, r = 0; yy < h; yy += cs, r++) for (let c = 0; c < 4; c++) if ((r + c) % 2 === 0) { g.fillRect(x0 + c * cs + cs * 0.3, yy + cs * 0.3, cs * 0.4, cs * 0.4); }
+      const cs = (x1 - x0) / 6;
+      for (let yy = 0, r = 0; yy < h; yy += cs, r++) for (let c = 0; c < 6; c++) if ((r + c) % 2 === 0) { g.fillRect(x0 + c * cs + cs * 0.3, yy + cs * 0.3, cs * 0.4, cs * 0.4); }
       g.fillStyle = hex(BLACK); g.fillRect(x0 - 4, 0, 4, h); g.fillRect(x1, 0, 4, h);
       g.fillStyle = 'rgba(80,55,35,0.3)'; g.fillRect(w * 0.25 - 1, 0, 2, h); // inner seam
     });

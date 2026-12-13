@@ -10,6 +10,16 @@ assets/audio/menu_theme.ogg     (tried third  — Ogg Vorbis; skipped automatica
 
 Only one is needed. If several exist, the first one in the list above wins.
 
+**Then edit `assets/audio/manifest.json`** so the game knows the track exists without probing for it:
+
+```
+{ "menu": "menu_theme.mp3" }      (the file name in this folder)
+{ "menu": null }                  (no track yet: the procedural ambience plays, nothing else is fetched)
+```
+
+With a manifest the game never probes for missing files, so a build without music logs no 404s. Delete the
+manifest to fall back to probing the three names above.
+
 ## What happens
 
 - iPhones (and most browsers) do not allow sound before the player touches the screen, so the music starts on the
@@ -33,7 +43,8 @@ Only one is needed. If several exist, the first one in the list above wins.
 
 - Lookup happens once per browser tab after the first tap (`HEAD`, falling back to a 1-byte `GET`); the result is
   cached in `sessionStorage` (`br.audio.track`). After adding a file, open the game in a new tab (or clear that key).
-- When no file exists the probe produces up to three 404 lines in the browser console — harmless.
+- `manifest.json` is read first (one small fetch). Only without a manifest does the game probe the three names, and
+  then a missing file shows up as up to three 404 lines in the browser console — harmless.
 - Opening `index.html` straight from disk (`file://`) cannot fetch the track; serve the folder over HTTP.
 - Make sure you have the rights to the track you ship (and credit it in the project README).
 - Code: `src/ui/audio.js`.

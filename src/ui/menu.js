@@ -9,6 +9,10 @@
 // Modal 'play' (FIGHT!) sits on top of 'menu'. A portrait rotate-device overlay is pure CSS (media query).
 //
 // Events: listens to 'phase' (drone|approach|ringside) and 'ready'; emits 'skip', 'play', 'quality', 'focusFighter'.
+// Publishes ctx.ui.safeRect = {x0,y0,x1,y1} (fractions of the viewport): the part of the screen the HUD leaves free in
+// the current state, re-measured on resize and on every state change. The camera composes the fight into it.
+// The NOW FIGHTING plate collapses to a small live chip MATCH_COMPACT_AFTER seconds after the menu appears (scene
+// time, so ?time= captures are deterministic) and re-expands whenever the menu is re-entered.
 // Test params: ?ui=title|menu|roster|settings|play  (force a state), &fighter=<id> (roster pick), &safe=1 (simulate
 // the iPhone 15 Pro landscape safe areas: 59 px left/right, 21 px bottom), &fps=1.
 // update(dt,t) is allocation-free and only draws the ember canvases, the intro progress and the FPS counter.
@@ -22,6 +26,8 @@ import { createEmbers } from './embers.js';
 const PROFILE = { name: 'NEW BULLY', initials: 'NB', level: 1, xp: 40, xpNext: 100, lunchMoney: 500, rep: 10 };
 const BUILD = 'MENU BUILD 0.1';
 const STATES = ['title', 'intro', 'menu', 'roster', 'settings'];
+const MATCH_COMPACT_AFTER = 6; // s in the menu before the NOW FIGHTING plate shrinks to a chip
+const SAFE_PAD = 10; // px of breathing room between the HUD and the composed action
 const ROLE_TAG = { qb: 'VARSITY QB', jock: 'LINEBACKER', bosozoku: 'BŌSŌZOKU', yakuza: 'YAKUZA' };
 const STAT_KEYS = [['power', 'POWER'], ['speed', 'SPEED'], ['dirty', 'DIRTY'], ['taunt', 'TAUNT']];
 const TICKER = [
@@ -265,6 +271,7 @@ export function createMenu(ctx) {
     if (prev === 'roster' && next !== 'roster') { focusId = null; emit('focusFighter', { id: null }); updateNameplate(); }
     if (next === 'roster') selectFighter(focusId || params.fighter || fighterIds()[0], true);
     if (next === 'settings') syncSettings();
+    measureSafe();
     fightEmbers.setActive(next === 'menu' && !reduced());
     titleEmbers.setActive(next === 'title' && !reduced());
   }
@@ -461,6 +468,44 @@ export function createMenu(ctx) {
   };
   if (window.__BR?.ready) onReady(); else ctx.events?.addEventListener('ready', onReady, { once: true });
 
+  // ---------------- action-safe rectangle for the camera ----------------
+  // The free rectangle right of the left column / panel, below the top chips, above the bottom plates. Hidden
+  // elements still have layout, so title/intro publish the menu's layout (where the action will sit once it shows).
+  const safeRect = { x0: 0.395, y0: 0.12, x1: 0.945, y1: 0.76 };
+  ctx.ui = Object.assign(ctx.ui || {}, { safeRect });
+  const box = (sel) => { const el = $(sel); if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
+  function measureSafe() {
+    const host = root.getBoundingClientRect();
+    const W = host.width, H = host.height;
+    if (!(W > 0 && H > 0)) return;
+    let left = 0, top = 0, right = W, bottom = H;
+    const panel = state === 'roster' ? box('.br-roster') : state === 'settings' ? box('.br-settings') : null;
+    const lefts = panel ? [panel] : [box('.br-nav'), box('.br-col-logo')];
+    for (const r of lefts) if (r) left = Math.max(left, r.right - host.left);
+    const tops = panel ? [box('.br-player')] : [box('.br-top'), box('.br-skip')];
+    for (const r of tops) if (r && r.right - host.left > left) top = Math.max(top, r.bottom - host.top);
+    const bottoms = state === 'roster' ? [box('.br-nameplate')] : panel ? [] : [box('.br-match'), box('.br-ticker')];
+    for (const r of bottoms) if (r && r.right - host.left > left) bottom = Math.min(bottom, r.top - host.top);
+    right = Math.min(right, W - SAFE_PAD);
+    safeRect.x0 = Math.min(0.7, (left + SAFE_PAD) / W);
+    safeRect.y0 = Math.min(0.4, (top + SAFE_PAD * 0.5) / H);
+    safeRect.x1 = Math.max(safeRect.x0 + 0.25, right / W);
+    safeRect.y1 = Math.max(safeRect.y0 + 0.3, (bottom - SAFE_PAD * 0.5) / H);
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => measureSafe()).observe(root);
+  addEventListener('resize', measureSafe);
+  document.fonts?.ready?.then(measureSafe).catch(() => {});
+
+  // ---------------- NOW FIGHTING plate: full for a few seconds, then a small live chip ----------------
+  const matchEl = $('.br-match');
+  let menuSince = -1, compact = false;
+  function setCompact(on) {
+    if (on === compact) return;
+    compact = on;
+    matchEl.classList.toggle('is-compact', on);
+    measureSafe();
+  }
+
   // ---------------- canvases ----------------
   const fightEmbers = createEmbers($('.br-fight-embers'), { count: 28, seed: 11, rise: 1.1, spread: 0.9, size: 1.0, from: 0.7 });
   const titleEmbers = createEmbers($('.br-title-embers'), { count: 34, seed: 23, rise: 0.55, spread: 2.2, size: 0.8 });
@@ -490,6 +535,7 @@ export function createMenu(ctx) {
   }
   fightEmbers.setActive(state === 'menu' && !reduced());
   titleEmbers.setActive(state === 'title' && !reduced());
+  measureSafe();
 
   // ---------------- per-frame ----------------
   // Intro progress (under SKIP) is a paused Web Animation scrubbed by currentTime: no strings built per frame.
@@ -499,6 +545,10 @@ export function createMenu(ctx) {
   const FPS_TXT = Array.from({ length: 241 }, (_, i) => `${i} FPS`); // precomputed labels
   let fpsFrames = 0, fpsT0 = performance.now();
   function update(dt, t) {
+    if (state === 'menu') {
+      if (menuSince < 0) menuSince = t;
+      setCompact(t - menuSince >= MATCH_COMPACT_AFTER);
+    } else if (menuSince >= 0) { menuSince = -1; setCompact(false); }
     // Fallback when the camera director never reports a phase: follow the configured timeline.
     if (!phaseFromEvent && phase !== 'ringside' && t >= TIMELINE.approachEnd && forced !== 'title' && (state === 'title' || state === 'intro')) {
       phase = 'ringside'; goMenu();

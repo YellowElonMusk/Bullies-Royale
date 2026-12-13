@@ -83,6 +83,16 @@ export function shade(c, f) {
   return (m(r) << 16) | (m(g) << 8) | m(b);
 }
 /** Speckle noise over a rect (fabric / leather / skin grain), deterministic. */
+/** Draw `fn(g)` through a vertical fade: invisible above canvas row y0, full below y1 (soft-edged paint bands). */
+export function fadeDown(g, w, h, y0, y1, fn) {
+  const off = document.createElement('canvas'); off.width = w; off.height = h;
+  const og = off.getContext('2d');
+  fn(og);
+  const fade = og.createLinearGradient(0, y0, 0, y1); fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
+  og.globalCompositeOperation = 'destination-in'; og.fillStyle = fade; og.fillRect(0, 0, w, h);
+  g.drawImage(off, 0, 0);
+}
+
 export function speckle(g, w, h, seed, count, alpha, light = true, size = 1.5) {
   const rng = makeRng(seed);
   g.save();
@@ -121,7 +131,7 @@ export function paintEye(atlas, { iris = 0x4a7fbf, irisFrac = 0.52, pupil = 0.42
     const cx = w / 2, cy = h / 2, R = (w / 2) * irisFrac;
     // sclera: warm off-white with vignette towards the corners (reads as wet ball)
     const sg = g.createRadialGradient(cx, cy, R * 0.8, cx, cy, w * 0.62);
-    sg.addColorStop(0, '#f4efe9'); sg.addColorStop(0.65, '#e7d6cf'); sg.addColorStop(1, '#b98f86');
+    sg.addColorStop(0, '#ddd2c9'); sg.addColorStop(0.55, '#c9b6ab'); sg.addColorStop(1, '#8a6a63'); // wet and in lid shadow, not paper-white
     g.fillStyle = sg; g.fillRect(0, 0, w, h);
     const ig = g.createRadialGradient(cx, cy, R * 0.15, cx, cy, R);
     ig.addColorStop(0, hex(shade(iris, 0.35))); ig.addColorStop(0.55, hex(iris)); ig.addColorStop(0.9, hex(shade(iris, -0.45))); ig.addColorStop(1, '#0d0b0a');
@@ -142,32 +152,105 @@ export function paintEye(atlas, { iris = 0x4a7fbf, irisFrac = 0.52, pupil = 0.42
   });
 }
 
-/** Face paint tile (cylindrical unwrap, see head.js faceTileUV): soft shading for depth + per-character extras. */
+/**
+ * Face paint tile (cylindrical unwrap, see head.js faceTileUV): soft shading for depth + per-character extras.
+ * With a HEAD_HERO head (atlas.faceInfo.h.browPaint) it also paints soft socket/lid-crease shading, mouth and jaw
+ * occlusion and feathered hair-stroke brows (the skin under the brows is morphed by the brow expressions).
+ */
 export function paintFaceBase(atlas, { extra = null } = {}) {
+  const info = atlas.faceInfo || null;
+  const hero = !!info?.h?.browPaint;
   atlas.paint('face', (g, w, h) => {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
     // map reference head coords (x across the face, y up) to tile px: u = 0.5 + atan2(x,z)/PI, v = (y+0.08)/0.3
     const P = (u, v) => [u * w, (1 - v) * h];
     const uvAt = (x, y, z = 0.085) => { const phi = Math.atan2(x, z); return P(0.5 + phi / Math.PI, (y + 0.08) / 0.3); };
-    // under-eye / socket shadow and cheek warmth (multiply-ish via dark translucent paint)
-    for (const s of [-1, 1]) {
-      const [ex, ey] = uvAt(s * 0.033, 0.052);
-      let gr = g.createRadialGradient(ex, ey, 0, ex, ey, w * 0.07);
-      gr.addColorStop(0, 'rgba(120,60,60,0.22)'); gr.addColorStop(1, 'rgba(120,60,60,0)');
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      const [cx, cy] = uvAt(s * 0.045, 0.03);
-      gr = g.createRadialGradient(cx, cy, 0, cx, cy, w * 0.09);
-      gr.addColorStop(0, 'rgba(230,110,100,0.22)'); gr.addColorStop(1, 'rgba(230,110,100,0)');
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    // surface-true mapping (z from the head SDF) for paint that must land exactly on a feature
+    const uvS = info ? (x, y) => uvAt(x, y, info.frontZ(x, y)) : uvAt;
+    const blob = (x, y, r, rgba, a, z) => {
+      const [cx, cy] = z === undefined ? uvS(x, y) : uvAt(x, y, z);
+      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, r * w);
+      gr.addColorStop(0, `rgba(${rgba},${a})`); gr.addColorStop(1, `rgba(${rgba},0)`);
+      g.fillStyle = gr; g.fillRect(cx - r * w, cy - r * w, 2 * r * w, 2 * r * w);
+    };
+    if (!hero) {
+      // under-eye / socket shadow and cheek warmth (multiply-ish via dark translucent paint)
+      for (const s of [-1, 1]) { blob(s * 0.033, 0.052, 0.07, '120,60,60', 0.22, 0.085); blob(s * 0.045, 0.03, 0.09, '230,110,100', 0.22, 0.085); }
+      blob(0, 0.035, 0.05, '220,100,90', 0.25, 0.12);
+    } else {
+      const m = info.h.mouth, e = info.h.eye;
+      for (const s of [-1, 1]) {
+        // lid crease / socket shading above and at the inner corner of the eye, very light below it
+        g.save(); g.translate(...uvS(s * e.c[0], e.c[1] + 0.008)); g.scale(1, 0.6);
+        let gr = g.createRadialGradient(0, 0, 0, 0, 0, 0.075 * w);
+        gr.addColorStop(0, 'rgba(95,55,50,0.2)'); gr.addColorStop(0.6, 'rgba(95,55,50,0.1)'); gr.addColorStop(1, 'rgba(95,55,50,0)');
+        g.fillStyle = gr; g.fillRect(-0.08 * w, -0.08 * w, 0.16 * w, 0.16 * w); g.restore();
+        blob(s * 0.016, e.c[1] - 0.002, 0.03, '110,60,60', 0.14);
+        blob(s * 0.03, e.c[1] - 0.014, 0.035, '120,70,70', 0.07);
+        // cheek warmth (low, wide) + cheekbone under-shadow
+        blob(s * 0.044, 0.028, 0.08, '215,110,95', 0.12);
+        blob(s * 0.05, 0.014, 0.05, '100,60,50', 0.08);
+        // nasolabial soft fold
+        blob(s * 0.024, m.y + 0.014, 0.025, '110,60,55', 0.08);
+      }
+      blob(0, info.h.nose.tip[1], 0.035, '215,105,90', 0.16);
+      blob(0, m.y - 0.013, 0.03, '100,60,50', 0.14); // under-lip (mentolabial) shadow
+      blob(0, m.y + 0.012, 0.018, '120,75,65', 0.08); // philtrum
     }
-    // nose tip / ears warmth
-    const [nx, ny] = uvAt(0, 0.035, 0.12);
-    const ng = g.createRadialGradient(nx, ny, 0, nx, ny, w * 0.05);
-    ng.addColorStop(0, 'rgba(220,100,90,0.25)'); ng.addColorStop(1, 'rgba(220,100,90,0)');
-    g.fillStyle = ng; g.fillRect(0, 0, w, h);
-    if (extra) extra(g, w, h, uvAt);
+    if (extra) extra(g, w, h, uvAt, uvS);
+    if (hero && info.browLines) paintBrows(g, w, info, uvS);
+    if (typeof location !== 'undefined' && /chardbg=uv/.test(location.search)) { // debug: UV checker on the face tile
+      for (let i = 0; i < 32; i++) for (let j = 0; j < 32; j++) { g.fillStyle = (i + j) % 2 ? '#ff4040' : '#40ff40'; g.fillRect((i * w) / 32, (j * h) / 32, w / 32, h / 32); }
+    }
   });
 }
+
+/** Feathered hair-stroke brows along info.browLines (hairs rise at the head, run outward and converge at the tail). */
+function paintBrows(g, w, info, uvS) {
+  const bs = info.h.browShape, col = info.h.colors.brow;
+  const rng = makeRng(info.h.browSeed ?? 5);
+  const px = w / 256; // tile px per (approx.) mm at med
+  g.save();
+  g.lineCap = 'round';
+  for (const { sd, at } of info.browLines) {
+    const half = (t) => bs.thick * (1 - bs.taper * t) * (0.55 + 0.45 * Math.sin(Math.min(1, t * 6 + 0.25) * Math.PI / 2)) * (1 - 0.65 * smoothstep(0.82, 1.0, t));
+    // soft underlay (feathered body of the brow)
+    for (let i = 0; i < 26; i++) {
+      const t = i / 25, c = at(t), hh = half(t);
+      const [x, y] = uvS(c[0], c[1] - hh * 0.1);
+      const r = Math.max(1, hh * 1.05 * w / 0.25);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, rgba(col, 0.16)); gr.addColorStop(1, rgba(col, 0));
+      g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    // hairs
+    const N = Math.round(150 * (bs.density ?? 1));
+    for (let i = 0; i < N; i++) {
+      const t = Math.pow(rng(), 0.85);
+      const c = at(t), c2 = at(Math.min(1, t + 0.02));
+      const hh = half(t);
+      const across = (rng() * 2 - 1) * hh * 0.95;
+      // local brow direction (outward = away from the nose)
+      let dx = c2[0] - c[0], dy = c2[1] - c[1]; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+      // hair angle: near vertical at the head, then along the brow, upper hairs combed down onto lower ones
+      const rise = 1 - smoothstep(0.0, 0.28, t);
+      const tilt = -0.45 * (across / Math.max(1e-6, hh)) * (1 - rise);
+      let hx = dx * (1 - rise) + sd * 0.25 * rise, hy = dy * (1 - rise) + 1.0 * rise + tilt;
+      const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
+      const len = (rise > 0.5 ? 0.0035 : 0.0055) * (0.7 + 0.6 * rng());
+      const x0 = c[0] + 0.0004 * (rng() - 0.5), y0 = c[1] + across - hy * len * 0.4;
+      const a = uvS(x0, y0), b = uvS(x0 + hx * len, y0 + hy * len);
+      const v = 0.75 + rng() * 0.5;
+      g.strokeStyle = rgba(scaleHex(col, v), 0.28 + rng() * 0.35 * (1 - 0.5 * Math.abs(across) / Math.max(1e-6, hh)));
+      g.lineWidth = Math.max(0.45, 0.32 * px * (0.8 + 0.4 * rng()));
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    }
+  }
+  g.restore();
+}
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const rgba = (c, a) => `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a.toFixed(3)})`;
+const scaleHex = (c, f) => { const m = (v) => Math.max(0, Math.min(255, Math.round(v * f))); return (m((c >> 16) & 255) << 16) | (m((c >> 8) & 255) << 8) | m(c & 255); };
 
 /* ------------------------------------------------------------------ shared detail normal maps */
 const detailCache = new Map();
@@ -203,7 +286,7 @@ function tileNoise(S, cells, rng) {
   return out;
 }
 function makeDetail(kind) {
-  const S = 256, rng = makeRng({ cloth: 11, skin: 12, leather: 13, hair: 14, knit: 15, curl: 16 }[kind]);
+  const S = 256, rng = makeRng({ cloth: 11, skin: 12, leather: 13, hair: 14, knit: 15, curl: 16, strand: 17 }[kind]);
   const hf = new Float32Array(S * S);
   const add = (n, w) => { for (let i = 0; i < hf.length; i++) hf[i] += n[i] * w; };
   let strength = 2;
@@ -227,6 +310,18 @@ function makeDetail(kind) {
     }
     add(tileNoise(S, 16, rng), 0.3);
     strength = 1.4;
+  } else if (kind === 'strand') {
+    // loose natural hair: straight-ish fine strand grooves of random depth (1D noise across, barely wavy along),
+    // broken up by soft clumping. The wavy 'hair' kind tiled into a regular zigzag on big caps.
+    const cols = 96, colH = Array.from({ length: cols }, () => rng());
+    const clump = tileNoise(S, 8, rng);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const xs = (x / S) * cols + 0.8 * Math.sin((y / S) * Math.PI * 2 + clump[y * S + x] * 3);
+      const i0 = Math.floor(xs), f = xs - i0, sf = f * f * (3 - 2 * f);
+      const a = colH[((i0 % cols) + cols) % cols], b = colH[(((i0 + 1) % cols) + cols) % cols];
+      hf[y * S + x] = 0.7 * (a + (b - a) * sf) + 0.5 * clump[y * S + x];
+    }
+    strength = 1.6;
   } else if (kind === 'curl') {
     // punch-perm: a jittered lattice of tight round curls (hemispherical bumps), tileable
     const n = 16, cell = S / n;

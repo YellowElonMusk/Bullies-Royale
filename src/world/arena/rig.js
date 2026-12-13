@@ -112,7 +112,9 @@ export function buildRig(ctx, kit, rng) {
     return s;
   };
   mkAccent(PALETTE.neonMagenta, L, L, 800);
-  mkAccent(PALETTE.neonCyan, -L, L, 900);
+  // the cool rim is a blue-violet, not the neon cyan: cyan x blond hair / cream cloth read green (OBSERVATIONS),
+  // blue keeps the warm/cool split and lands on skin and blond as a neutral cool edge
+  mkAccent(0x5b86ff, -L, L, 640);
 
   // ---------------------------------------------------------------- moving heads (instanced bodies + beams + lens glows)
   const heads = [

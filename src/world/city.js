@@ -38,7 +38,7 @@ export async function createCity(ctx) {
   const shared = {
     uniforms: {
       uTime: { value: 0 },
-      uWinGain: { value: 1.05 },
+      uWinGain: { value: 0.95 },
       uCityR: { value: L.R },
       // IBL scale (spec, diffuse) + debug view; ?citydbg=spec,diff,mode for look-dev
       uIbl: { value: new THREE.Vector3(...(params.citydbg ? params.citydbg.split(',').map(Number) : [1, 1, 0])) },

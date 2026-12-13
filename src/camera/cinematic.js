@@ -142,8 +142,10 @@ export function bakeCinematic(layout, opts = {}) {
     nlerp(d, toward(...HOLO_PROMO), 0.36 * win(t, 4.4, 6.0, 7.2, 8.6));
     // glance 3: the hell-sun corona burning behind the tower (and the tower's silhouette against it)
     nlerp(d, norm([sun[0], sun[1], sun[2]]), 0.5 * win(t, 9.6, 11.2, 12.6, 14.2));
-    // the crown sign pulls the eye as the tower fills the frame, and holds it while we rise toward it
-    nlerp(d, toward(...SIGN), win(t, 13.0, 15.2, TA(0.26), TA(0.4)));
+    // the crown sign pulls the eye as the tower fills the frame, and holds it while we rise toward it — framed low
+    // (aim lifted over it, more as it grows: the sign rides in the bottom fifth of the frame), because the UI's title
+    // card ("BULLIES ROYALE", centre of the screen until the first tap) must not sit on top of the same name
+    { const sd = toward(...SIGN); sd[1] += 0.1 + 0.3 * smootherstep(15.2, 17.6, t); norm(sd); nlerp(d, sd, win(t, 13.0, 15.2, TA(0.26), TA(0.4))); }
     // rising past the sign: look up the crown at the mast and the eclipse beyond
     nlerp(d, toward(0, ROOF_Y + 34, 12), win(t, TA(0.26), TA(0.4), TA(0.5), TA(0.62)));
     // crest: tip over and find the ring

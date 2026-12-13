@@ -7,12 +7,18 @@ export const FONT_METAL = '"Metal Mania", "Black Ops One", Impact, serif';
 export const FONT_TECH = '"Chakra Petch", "Russo One", system-ui, sans-serif';
 export const FONT_COND = '"Bebas Neue", "Teko", Impact, sans-serif';
 
-// Wait (bounded) for the vendored web fonts so canvas text uses them. Never throws.
-export async function loadFonts() {
-  if (!document.fonts || !document.fonts.load) return;
+// Wait (bounded) for the vendored web fonts so canvas text uses them. Never throws. One shared promise per page:
+// the faces are requested once, then document.fonts.ready settles every pending load (the city's 700-weight
+// requests included), so the canvas textures are drawn exactly once with the final fonts — no race, no rebuild.
+let fontsOnce = null;
+export function loadFonts() {
+  if (fontsOnce) return fontsOnce;
+  if (!document.fonts || !document.fonts.load) return (fontsOnce = Promise.resolve());
   const fams = ['"Black Ops One"', '"Metal Mania"', '"Chakra Petch"', '"Bebas Neue"', '"Russo One"'];
-  const all = Promise.all(fams.map((f) => document.fonts.load(`64px ${f}`).catch(() => null)));
-  await Promise.race([all, new Promise((r) => setTimeout(r, 2500))]);
+  const all = Promise.all(fams.map((f) => document.fonts.load(`64px ${f}`).catch(() => null)))
+    .then(() => document.fonts.ready).catch(() => null);
+  fontsOnce = Promise.race([all, new Promise((r) => setTimeout(r, 2500))]).then(() => undefined);
+  return fontsOnce;
 }
 
 function canvas(w, h) {
@@ -96,16 +102,24 @@ export function makeMatTexture(renderer, size, rng, ring) {
   const W = ring.inner + ring.apron * 2;
   const px = S / W; // pixels per metre
   const inner0 = ring.apron * px, inner1 = S - ring.apron * px;
-  // canvas: warm light-grey with large soft mottling
-  g.fillStyle = '#a8a5a1';
+  // canvas: worn, grimy off-white (a used mat under hot truss light, not a fresh sheet: refs/ground, refs/motion
+  // measure ring frames at 0.30–0.43 brightness) with large soft mottling, sweat / spill stains and rust-brown marks
+  g.fillStyle = '#716b65';
   g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 60; i++) {
-    const x = rng() * S, y = rng() * S, r = (0.4 + rng() * 2.2) * px;
+  for (let i = 0; i < 140; i++) {
+    const x = rng() * S, y = rng() * S, r = (0.3 + rng() * 2.4) * px;
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    const dark = rng() < 0.6;
-    gr.addColorStop(0, dark ? 'rgba(60,52,48,0.10)' : 'rgba(255,250,240,0.08)');
-    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    const k = rng();
+    gr.addColorStop(0, k < 0.55 ? `rgba(52,44,40,${0.1 + rng() * 0.12})` : k < 0.75 ? `rgba(92,52,38,${0.06 + rng() * 0.1})` : 'rgba(235,228,214,0.06)');
+    gr.addColorStop(0.6 + rng() * 0.3, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // grime collects toward the ropes and corners (fighters work the centre; the edges never get cleaned)
+  {
+    const gr = g.createRadialGradient(S / 2, S / 2, S * 0.18, S / 2, S / 2, S * 0.62);
+    gr.addColorStop(0, 'rgba(40,32,30,0)');
+    gr.addColorStop(1, 'rgba(40,32,30,0.5)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
   }
   // canvas seams (the mat cover is sewn from strips)
   g.strokeStyle = 'rgba(70,62,58,0.35)'; g.lineWidth = Math.max(1, S / 1400);

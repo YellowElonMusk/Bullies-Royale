@@ -114,6 +114,7 @@ export function createPost(ctx) {
     composer, bloom, grade, fxaa, shafts,
     render(dt, t) {
       if (bloom) U.tBloom.value = bloom.texture;
+      U.uFlash.value = Math.min(1, Math.max(0, ctx.camFade || 0)); // camera cut flash (director, early skip)
       composer.render(dt);
     },
     setSize,

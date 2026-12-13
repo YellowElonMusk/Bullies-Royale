@@ -65,11 +65,12 @@ vec3 brGroundLight( vec2 xz, float lod ) {
 }
 // window tints: warm tungsten / warm white / cool LED / neon apartments
 vec3 brTint( float h, int style ) {
-  if ( style == 1 ) return h < 0.45 ? vec3( 0.78, 0.86, 1.0 ) : h < 0.93 ? vec3( 1.0, 0.8, 0.56 ) : h < 0.97 ? vec3( 0.3, 0.9, 1.0 ) : vec3( 1.0, 0.3, 0.7 );
+  if ( style == 1 ) return h < 0.3 ? vec3( 0.72, 0.8, 1.0 ) : h < 0.62 ? vec3( 1.0, 0.74, 0.48 ) : h < 0.88 ? vec3( 1.0, 0.56, 0.26 ) : h < 0.95 ? vec3( 0.3, 0.9, 1.0 ) : vec3( 1.0, 0.3, 0.7 );
   if ( style == 2 ) return h < 0.7 ? vec3( 1.0, 0.45, 0.12 ) : h < 0.9 ? vec3( 1.0, 0.2, 0.05 ) : vec3( 1.0, 0.75, 0.45 );
   if ( style == 3 ) return h < 0.55 ? vec3( 1.0, 0.6, 0.3 ) : h < 0.8 ? vec3( 1.0, 0.8, 0.58 ) : h < 0.9 ? vec3( 0.7, 0.82, 1.0 ) : h < 0.94 ? vec3( 1.0, 0.25, 0.6 ) : h < 0.97 ? vec3( 0.2, 0.85, 1.0 ) : vec3( 0.65, 0.3, 1.0 );
   if ( style == 8 ) return h < 0.6 ? vec3( 1.0, 0.32, 0.06 ) : vec3( 1.0, 0.55, 0.18 );
-  return h < 0.6 ? vec3( 1.0, 0.6, 0.28 ) : h < 0.92 ? vec3( 1.0, 0.8, 0.56 ) : vec3( 0.7, 0.82, 1.0 );
+  // mostly tungsten / sodium amber, a few warm-white offices and cool LED floors, the odd red-pink room
+  return h < 0.42 ? vec3( 1.0, 0.56, 0.24 ) : h < 0.64 ? vec3( 1.0, 0.44, 0.16 ) : h < 0.84 ? vec3( 1.0, 0.76, 0.5 ) : h < 0.94 ? vec3( 0.7, 0.82, 1.0 ) : vec3( 1.0, 0.32, 0.4 );
 }
 `)
       .replace('#include <lights_fragment_maps>', /* glsl */ `#include <lights_fragment_maps>
@@ -203,14 +204,17 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
     float roomW = 1.0 + floor( seed * 3.0 );
     float hf = cH12( vec2( id.y * 1.17 + 3.0, seed * 93.1 ) );
     float hr = cH12( vec2( floor( id.x / roomW ), id.y ) + seed * 157.3 );
-    bool band = hf > 0.955, dead = hf < 0.08;
+    bool band = hf > 0.975, dead = hf < 0.1;
     // the top two floors are mechanical (dark) except on glass towers (lit crown band)
     float fromTop = vFace.y - vFac.y;
     // Occupancy is correlated per floor (busy floors, empty floors) so towers read in horizontal bands.
     // Pixel-adaptive: lit / dark is decided per block of 2^lx rooms x 2^ly floors, the block size tracking
     // the pixel footprint (~2.5 px per block), with neighbouring levels cross-faded (no popping). Far
     // facades keep the fine lit / dark grain of a real night skyline instead of a flat grey average.
-    float floorP = clamp( litP + ( cH12( vec2( id.y * 0.73 + 1.0, seed * 41.0 ) ) - 0.5 ) * 1.5, 0.0, 1.0 );
+    // Sparse: most rooms of a hell-city night are dark (refs/avenue, refs/wide: dark towers, warm dots), so the lit
+    // share is ~0.7 of the layout's ratio and floors are less correlated (no fully lit rows of cream windows).
+    float litW = litP * 0.7;
+    float floorP = clamp( litW + ( cH12( vec2( id.y * 0.73 + 1.0, seed * 41.0 ) ) - 0.5 ) * 1.1, 0.0, 1.0 );
     vec2 lv = clamp( log2( max( fw * 2.5, vec2( 1.0 ) ) ), vec2( 0.0 ), vec2( 5.0 ) );
     vec2 l0 = floor( lv ), lf = lv - l0;
     float occ[ 4 ];
@@ -219,7 +223,7 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
       vec2 l = l0 + vec2( float( k & 1 ), float( k >> 1 ) );
       vec2 b = floor( id / exp2( l ) );
       if ( k == 0 ) b00 = b + l * 31.7;
-      float P = l.y < 0.5 ? floorP : clamp( litP + ( cH12( vec2( b.y * 0.91 + l.y * 3.1, seed * 43.0 ) ) - 0.5 ) * 1.5, 0.0, 1.0 );
+      float P = l.y < 0.5 ? floorP : clamp( litW + ( cH12( vec2( b.y * 0.91 + l.y * 3.1, seed * 43.0 ) ) - 0.5 ) * 1.1, 0.0, 1.0 );
       // far away fewer, warmer points read better than a dense grey grain (refs/wide: dark towers, gold dots)
       P *= 1.0 - 0.07 * ( l.x + l.y );
       float h = ( l.x + l.y < 0.5 ) ? hr : cH12( b + seed * 23.9 + l * vec2( 7.1, 3.7 ) );
@@ -241,8 +245,9 @@ float brSpecOcc = 1.0, brDiffOcc = 1.0;
     float bh = cH12( b00 * 1.37 + seed * 11.0 );
     vec3 tint = blocky ? mix( brTint( bh, store ? 3 : style ), tintAvg, 0.3 ) : brTint( ht, store ? 3 : style );
     if ( store ) tint = mix( brTint( ht, 3 ), tintAvg, lodX );
-    float inten = mix( 0.45, 1.3, cH12( ( blocky ? b00 : id ) + seed * 7.1 ) );
-    inten = mix( inten, 0.85, 0.4 * lodX );
+    // skewed: many dim rooms (TV glow, a desk lamp), a few bright ones
+    float inten = mix( 0.28, 1.3, pow( cH12( ( blocky ? b00 : id ) + seed * 7.1 ), 1.6 ) );
+    inten = mix( inten, 0.7, 0.4 * lodX );
     // interior read: ceiling brighter than the sill, some drawn blinds
     float interior = mix( 0.72 + 0.45 * ( f.y + 0.5 ), 0.95, lodY );
     if ( style == 3 && lodY < 0.5 ) interior *= mix( 1.0, 0.35, step( 0.8, ht ) * step( abs( f.x ), 0.12 ) );

@@ -3,9 +3,10 @@
 // letterman jacket (cream leather sleeves, striped knit trim, chenille "H") worn open over a white tank top,
 // grey gym shorts, bare tree-trunk legs, striped tube socks, white high-tops.
 import { smooth, gauss, agauss, lerp, clamp, TAU, grid, rigid, shell, curve, capR } from './kit.js';
-import { addHead } from './assemble.js';
+import { addHead, tuckUnderHead } from './assemble.js';
+import { HEAD_HERO } from './head.js';
 import { hairCap, refToRig, surf, dir } from './hair.js';
-import { paintEye, paintFaceBase, hex, shade, outlinedText, speckle } from './textures.js';
+import { paintEye, paintFaceBase, hex, shade, outlinedText, speckle, fadeDown } from './textures.js';
 
 export function buildJock(C) {
   const { body, B, atlas: A, L, k, meta } = C;
@@ -133,28 +134,31 @@ export function buildJock(C) {
   }
 
   // ------------------------------------------------------------------ neck (thick)
-  B.skin.add(body.neckSurface({ r0: 0.112, r1: 0.094, rTop: 0.08 }), { color: SKIN, weights: body.neckWeights(), detail: 6 });
+  const neckS = body.neckSurface({ r0: 0.112, r1: 0.094, rTop: 0.08 });
+  B.skin.add(neckS, { color: SKIN, weights: body.neckWeights(), detail: 6 });
 
   // ------------------------------------------------------------------ head: brute, small eyes, boxer nose
   const info = addHead(C, {
     head: {
+      // same stylised-realism preset as the other bullies (HEAD_HERO); Tank's brute read comes from a wider jaw
+      // and jaw angle, a heavier brow ridge, a broad flattened boxer's nose and lower-set brows
+      ...HEAD_HERO,
       scale: 1.08,
-      cranium: [0, 0.092, -0.01, 0.08, 0.092, 0.098],
-      jaw: [0, -0.006, 0.032, 0.078, 0.058, 0.074],
-      gonion: [0.066, -0.014, -0.006, 0.032, 0.032, 0.034],
-      chin: [0, -0.045, 0.084, 0.04, 0.028, 0.027],
-      cheek: [0.05, 0.048, 0.06, 0.028, 0.019, 0.028],
-      hollow: null,
-      brow: { y: 0.082, z: 0.091, halfW: 0.047, r: 0.017, drop: 0.002 },
-      nose: { top: [0, 0.075, 0.098], tip: [0, 0.032, 0.122], rTop: 0.013, rTip: 0.0185, wing: [0.019, 0.029, 0.106], rWing: 0.0135, k: 0.008 },
-      eye: { c: [0.034, 0.061, 0.08], r: 0.0122, socket: [0.019, 0.012, 0.013], tilt: -0.04 },
-      browShape: { inner: [0.008, 0.072], mid: [0.034, 0.0775], outer: [0.06, 0.0745], thick: 0.0072, depth: 0.0042, taper: 0.3 },
-      ear: { c: [0.08, 0.048, -0.012], scale: 1.12, t: 0.011 },
+      jaw: [0, -0.006, 0.03, 0.05, 0.042, 0.056],
+      gonion: [0.05, -0.01, -0.004, 0.018, 0.034, 0.032],
+      mandible: [0.016, -0.034, 0.064, 0.05, -0.026, -0.012, 0.013, 0.014],
+      chin: [0, -0.031, 0.067, 0.025, 0.018, 0.019],
+      brow: { ...HEAD_HERO.brow, r: 0.0135, z: 0.087, drop: 0.002 },
+      nose: { ...HEAD_HERO.nose, tip: [0, 0.034, 0.102], rTop: 0.0072, rTip: 0.0098, wing: [0.0128, 0.03, 0.091], rWing: 0.0078 },
+      eye: { ...HEAD_HERO.eye, tilt: -0.04 },
+      browShape: { inner: [0.010, 0.0735], mid: [0.034, 0.0765], outer: [0.058, 0.0735], thick: 0.0062, depth: 0.0034, taper: 0.3 },
+      ear: { c: [0.077, 0.048, -0.014], scale: 1.12, t: 0.011 },
       colors: { skin: SKIN, lip: 0xa86454, brow: 0x3a2516, lid: 0xc98a6c },
-      mouth: { w: 0.054 },
+      mouth: { ...HEAD_HERO.mouth, w: 0.05 },
     },
-    expr: { neutral: { browInL: -0.55, browInR: -0.55, smileL: -0.25, smileR: -0.15, lidU: 0.3 } },
+    expr: { neutral: { browInL: -0.55, browInR: -0.55, smileL: -0.25, smileR: -0.15, lidU: 0.58, lidL: 0.4 } },
   });
+  tuckUnderHead(info, neckS);
   const W = rigid('head');
   // buzz cut (very thin cap, dark) + backwards cap
   const buzz = hairCap(info, { thick: () => 0.0028, feather: 0.04, hairline: [[0, 0.82], [0.4, 0.86], [0.75, 0.74], [1.1, 0.5], [1.32, 0.22], [1.45, -0.05], [1.6, -0.05], [1.7, 0.32], [2.05, 0.34], [2.35, -0.05], [2.75, -0.55], [Math.PI, -0.66]] });
@@ -162,18 +166,17 @@ export function buildJock(C) {
   buildBackwardsCap(C, info, { color: BLUE, under: 0x15161c, W });
 
   // ------------------------------------------------------------------ textures
-  paintEye(A, { iris: 0x6b5a45, irisFrac: 0.5 });
+  paintEye(A, { iris: 0x6b5a45, irisFrac: 0.56 });
   paintFaceBase(A, {
     extra: (g, w, h, uvAt) => {
       // stubble on jaw / chin / upper lip
-      g.save();
       const [cx, cy] = uvAt(0, -0.02);
-      const gr = g.createRadialGradient(cx, cy, w * 0.02, cx, cy, w * 0.33);
-      gr.addColorStop(0, 'rgba(70,55,60,0.22)'); gr.addColorStop(0.7, 'rgba(70,55,60,0.16)'); gr.addColorStop(1, 'rgba(70,55,60,0)');
-      g.fillStyle = gr;
-      g.beginPath(); g.rect(0, uvAt(0, -0.004)[1], w, h); g.fill();
-      speckle(g, w, h, 41, 2600, 0.25, false, 1.2);
-      g.restore();
+      fadeDown(g, w, h, uvAt(0, 0.008)[1], uvAt(0, -0.014)[1], (og) => {
+        const gr = og.createRadialGradient(cx, cy, w * 0.02, cx, cy, w * 0.33);
+        gr.addColorStop(0, 'rgba(70,55,60,0.22)'); gr.addColorStop(0.7, 'rgba(70,55,60,0.16)'); gr.addColorStop(1, 'rgba(70,55,60,0)');
+        og.fillStyle = gr; og.fillRect(0, 0, w, h);
+        speckle(og, w, h, 41, 2600, 0.25, false, 1.2);
+      });
       // broken-nose bridge redness
       const [nx, ny] = uvAt(0, 0.06, 0.1);
       const ng = g.createRadialGradient(nx, ny, 0, nx, ny, w * 0.04);

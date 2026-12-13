@@ -6,11 +6,11 @@
 // two navy bands; chunky white trainers; swept-back wavy dirty-blond hair; square jaw, freckles, a scuffed cheekbone,
 // chin up, half-lidded smug stare. Proportions: heroic (~8 heads), broad jacket shoulders, long legs.
 import { smooth, gauss, agauss, lerp, clamp, TAU, grid, rigid, shell, curve, capR, sweep, splinePath } from './kit.js';
-import { addHead } from './assemble.js';
+import { addHead, tuckUnderHead } from './assemble.js';
 import { arcTable } from './body.js';
 import { blobCap, refToRig, dir, sdEllipsoid, sminH } from './hair.js';
 import { rayHit, HEAD_HERO } from './head.js';
-import { paintEye, paintFaceBase, hex, shade, speckle } from './textures.js';
+import { paintEye, paintFaceBase, hex, shade, speckle, fadeDown } from './textures.js';
 import { varsityJacket, chunkySneaker, stripes, chenille, dirt, hellhound, folds, BLOCK_FONT } from './garments.js';
 
 export const LAYOUT_QB = {
@@ -66,7 +66,7 @@ export function buildQB(C) {
     },
     feat: { blade: 0.006, groove: 0 },
     yHem0: L.hipY + 0.004 * k, yHem1: L.hipY + 0.07 * k, yTop: cY + 0.075 * k, yLapel: L.pecY + 0.035 * k,
-    edgeX: [[L.hipY, 0.094 * k], [L.waistY, 0.094 * k], [L.pecY, 0.092 * k], [cY, 0.07 * k]],
+    edgeX: [[L.hipY, 0.11 * k], [L.waistY, 0.114 * k], [L.pecY, 0.114 * k], [cY, 0.078 * k]], // worn open: the whole '12' shows
     lapel: [[L.pecY + 0.03 * k, 0], [L.pecY + 0.1 * k, 0.16], [cY, 0.4], [cY + 0.075 * k, 0.62]],
     bodyFamily: 'cloth', region: 'torso', bodyDetail: 4,
     lining: (p, u, v) => (Math.sin(u * 220) * Math.sin(v * 90) > 0.55 ? 0x0c1224 : 0x18223c),
@@ -108,13 +108,21 @@ export function buildQB(C) {
     const leg = body.limb(sd, {
       cx: L.hipX + 0.004 * k, topY: lTop, botY: lBot, rows: Math.round(40 * C.lod), cols: 26, capTop: 0.1 * k,
       radius: (y, th) => {
-        let r = legR(y, th) + 0.012 * k;
-        r += 0.016 * k * plate(y, L.kneeY + 0.12 * k, L.hipY - 0.1 * k, 0.025 * k) * plate(th, -0.45, 1.05, 0.25); // thigh pad
-        r += 0.02 * k * Math.exp(-(((y - L.kneeY - 0.004 * k) / (0.055 * k)) ** 4)) * plate(th, -1.0, 1.0, 0.35); // knee pad
-        // gathered elastic hem just below the knee
+        let r = legR(y, th) + 0.014 * k;
+        // subtle pads (the sheet's pads swell the cloth, they don't read as plates)
+        r += 0.011 * k * plate(y, L.kneeY + 0.12 * k, L.hipY - 0.1 * k, 0.03 * k) * plate(th, -0.45, 1.05, 0.3); // thigh pad
+        r += 0.014 * k * Math.exp(-(((y - L.kneeY - 0.004 * k) / (0.055 * k)) ** 4)) * plate(th, -1.0, 1.0, 0.4); // knee pad
+        // drape: loose cloth hangs in soft vertical folds off the thigh, diagonal pulls from the crotch on the inside
+        const thighZ = smooth(L.kneeY + 0.06 * k, L.kneeY + 0.2 * k, y) * smooth(lTop, lTop - 0.06 * k, y);
+        r += 0.0035 * k * Math.sin(th * 5 + 0.8 + (y - L.kneeY) * 9 / k) * thighZ;
+        r += 0.003 * k * Math.sin((y - L.crotchY) * 70 / k + th * 4) * gauss(th, -1.4, 0.45) * smooth(L.kneeY + 0.08 * k, L.crotchY - 0.02 * k, y);
+        // behind the knee: compression creases
+        r += 0.0028 * k * Math.sin((y - L.kneeY) * 160 / k) * gauss(y, L.kneeY + 0.01 * k, 0.04 * k) * smooth(1.8, 2.6, Math.abs(th));
+        // gathered elastic hem just below the knee, the cloth bunching above it
         const fh = smooth(lBot + 0.03 * k, lBot, y);
-        r -= 0.008 * k * fh;
-        r += 0.003 * k * fh * Math.sin(th * 12);
+        r -= 0.009 * k * fh;
+        r += 0.0035 * k * fh * Math.sin(th * 12);
+        r += 0.004 * k * gauss(y, lBot + 0.045 * k, 0.018 * k) * (0.55 + 0.45 * Math.sin(th * 7 + 1.1));
         return r;
       },
     });
@@ -147,28 +155,27 @@ export function buildQB(C) {
   }
 
   // ------------------------------------------------------------------ neck
-  B.skin.add(body.neckSurface({ r0: 0.076, r1: 0.066, rTop: 0.06 }), { color: SKIN, weights: body.neckWeights(), detail: 6 });
+  const neckS = body.neckSurface({ r0: 0.076, r1: 0.066, rTop: 0.06, rows: 16, cols: 28 });
+  B.skin.add(neckS, { color: SKIN, weights: body.neckWeights(), detail: 6 });
 
   // ------------------------------------------------------------------ head: square jaw, heavy brow, straight nose, hooded eyes
   const info = addHead(C, {
     head: {
       ...HEAD_HERO,
       scale: 1.07, chinUp: 0.12,
-      mandible: [0.017, -0.048, 0.066, 0.057, -0.034, -0.018, 0.014, 0.017], // square jaw
-      gonion: [0.057, -0.033, -0.02, 0.017, 0.02, 0.021],
-      chin: [0, -0.047, 0.071, 0.026, 0.019, 0.019],
       ear: { c: [0.077, 0.05, -0.014], scale: 1.0 },
       colors: { skin: SKIN, lip: 0xb06a5c, brow: 0x8a6436, lid: 0xd8a283 },
     },
     expr: {
-      neutral: { smileL: 0.25, smileR: 0.0, lidU: 0.52, lidL: 0.3, browInL: -0.2, browInR: -0.2 },
-      smug: { smileL: 0.95, smileR: 0.1, lidU: 0.56, lidL: 0.32, browOutR: 0.55, browInL: -0.35, cheekL: 0.6 },
+      neutral: { smileL: 0.25, smileR: 0.0, lidU: 0.6, lidL: 0.42, browInL: -0.2, browInR: -0.2 },
+      smug: { smileL: 0.95, smileR: 0.1, lidU: 0.62, lidL: 0.42, browOutR: 0.55, browInL: -0.35, cheekL: 0.6 },
     },
   });
+  tuckUnderHead(info, neckS);
   buildQBHair(C, info);
 
   // ------------------------------------------------------------------ textures
-  paintEye(A, { iris: 0x6f8aa3, irisFrac: 0.46, pupil: 0.4 });
+  paintEye(A, { iris: 0x6f8aa3, irisFrac: 0.55, pupil: 0.38 });
   paintFaceBase(A, { extra: (g, w, h, uvAt) => paintQBFace(g, w, h, uvAt) });
   paintBase(A, { base, y0, y1, L, k, NAVY, CREAM, WHITE, PANTS, yBelt0, yBelt1 });
   J.paintBody((g, w, h, M) => paintJacket(g, w, h, M, { NAVY, CREAM, L, k }));
@@ -176,76 +183,97 @@ export function buildQB(C) {
   paintPantsLegs(A, { PANTS, lBot, lTop, L, k });
   paintSocks(A, { WHITE, NAVY, sockBot, sockTop, k });
 
-  return { info, defaultExpr: 'smug', props: { football: makeFootball }, materialOpts: { hairGloss: 0.25 } };
+  return { info, defaultExpr: 'smug', props: { football: makeFootball }, materialOpts: { hairGloss: 0.05, hairDetail: 'strand', hairSheen: 0xd8b27a } };
 }
 buildQB.layout = LAYOUT_QB;
 
-/* ------------------------------------------------------------------ hair: swept-back wavy dirty blond */
+/* ------------------------------------------------------------------ hair: messy, wavy, swept-back dirty blond */
+// Sheet: dirty blond (sampled #987362), darker at the roots, pushed up and back off the forehead in loose waves,
+// short over the ears, a few locks falling onto his right brow; the outline is broken by chunky locks, not a helmet.
 function buildQBHair(C, info) {
   const { B } = C;
   const W = rigid('head');
-  const ROOT = 0x5a3c1e, MID = 0xb07c3a, TIP = 0xe8be74;
-  // hair mass = scalp offset smooth-unioned with a swept volume over the top/front
+  const ROOT = 0x4a3220, BASE = 0x8c6538, MID = 0xae8650, TIP = 0xd6b475;
   const HL = [[0, 0.8], [0.3, 0.84], [0.55, 0.76], [0.85, 0.62], [1.1, 0.42], [1.3, 0.2], [1.45, -0.05], [1.6, -0.05], [1.72, 0.3], [2.05, 0.3], [2.4, -0.1], [2.8, -0.48], [Math.PI, -0.58]];
-  const mass = sdEllipsoid(0, 0.152, 0.03, 0.072, 0.042, 0.09, 0.16);
-  const baseOff = 0.009, kBlend = 0.035;
+  const mass = sdEllipsoid(0, 0.15, 0.026, 0.07, 0.04, 0.088, 0.16);
+  const baseOff = 0.008, kBlend = 0.035;
   const hairSDF = (x, y, z) => sminH(info.sdf(x, y, z) - baseOff, mass(x, y, z), kBlend);
+  const angOf = (d) => [Math.atan2(d[0], d[2]), Math.asin(clamp(d[1], -1, 1))];
+  // chunky low-frequency waves (the old fine comb ridge aliased into a zigzag on the cap grid)
+  const wave = (phi, lat) => 0.0024 * Math.sin(phi * 7 + lat * 4 + 1.3) + 0.0014 * Math.sin(phi * 11 - lat * 7 + 0.4);
   const cap = blobCap(info, {
     hairline: HL, feather: 0.05, base: baseOff, k: kBlend, blob: mass,
-    ridge: (d) => 0.0008 * Math.sin(d[0] * 46 + 3 * d[1]) * smooth(0.3, 0.8, d[1]),
-    rows: Math.round(36 * C.lod), cols: Math.round(60 * C.lod),
+    ridge: (d) => { const [phi, lat] = angOf(d); return wave(phi, lat) * lerp(0.6, 1, smooth(0.25, 0.75, lat)); },
+    rows: Math.round(36 * C.lod), cols: Math.round(70 * C.lod),
   });
   const C0 = info.C;
-  const latOf = (p) => { const q = info.toRef(p); return Math.atan2(q[1] - C0[1], Math.hypot(q[0] - C0[0], q[2] - C0[2])); };
-  B.hair.add(refToRig(info, cap), { color: (p) => mixHex(ROOT, MID, smooth(0.2, 1.0, latOf(p))), weights: W, detail: 16 });
-  // point on the hair mass along a direction from the projection centre (+ offset)
+  const angP = (p) => { const q = info.toRef(p); return [Math.atan2(q[0] - C0[0], q[2] - C0[2]), Math.atan2(q[1] - C0[1], Math.hypot(q[0] - C0[0], q[2] - C0[2]))]; };
+  const hairCol = (p, tip = 0) => {
+    const [lo, la] = angP(p);
+    const streak = 0.5 + 0.5 * Math.sin(lo * 13 + la * 5) * Math.sin(lo * 5 - la * 3 + 1);
+    const c = mixHex(ROOT, BASE, smooth(-0.3, 0.4, la));
+    return mixHex(mixHex(c, MID, smooth(0.2, 1.0, la) * 0.9), TIP, Math.min(1, 0.45 * streak * smooth(0.3, 1.2, la) + tip));
+  };
+  B.hair.add(refToRig(info, cap), { color: (p) => hairCol(p), weights: W, detail: 16 });
   const onHair = (d, off) => { const t = rayHit(hairSDF, C0[0], C0[1], C0[2], d[0], d[1], d[2], -off, 0.42); return [C0[0] + d[0] * t, C0[1] + d[1] * t, C0[2] + d[2] * t]; };
   const nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
   const rng = C.ctx.layout.makeRng(211);
-  const strand = (dirs, { w, t, off, wave = 0.012, waves = 1.5, phase = 0, rows = 10, cols = 5, lift = 0 }) => {
-    // dirs: control directions; path = rays through the interpolated directions hitting the hair surface
+  // a lock: path follows the hair surface through control directions; off grows toward the tip (tipLift) so the
+  // ends stand off the mass and break the silhouette
+  const lock = (dirs, { w, t, off = 0.0005, wave: wv = 0.012, waves = 1.5, phase = 0, rows = 10, cols = 5, lift = 0, tipLift = 0 }) => {
     const n = dirs.length - 1;
     const pts = [];
     for (let i = 0; i <= 10; i++) {
       const f = (i / 10) * n, a = Math.min(n - 1, Math.floor(f)), fr = f - a;
       const d0 = dirs[a], d1 = dirs[a + 1];
       let d = nrm([lerp(d0[0], d1[0], fr), lerp(d0[1], d1[1], fr), lerp(d0[2], d1[2], fr)]);
-      const sw = wave * Math.sin((i / 10) * Math.PI * 2 * waves + phase) * Math.sin(Math.PI * Math.min(1, i / 10 + 0.15));
+      const sw = wv * Math.sin((i / 10) * Math.PI * 2 * waves + phase) * Math.sin(Math.PI * Math.min(1, i / 10 + 0.15));
       d = nrm([d[0] + sw, d[1], d[2]]);
-      pts.push(onHair(d, off + lift * Math.sin(Math.PI * i / 10) * (1 - i / 10)));
+      pts.push(onHair(d, off + lift * Math.sin(Math.PI * i / 10) * (1 - i / 10) + tipLift * Math.pow(i / 10, 1.6)));
     }
-    const path = splinePath(pts);
-    return sweep(rows, cols, path, (u, v) => {
-      const f = Math.pow(1 - v, 0.8) * capR(v, 1, 0.06, 0.001) + 0.0005;
-      return [w * f, t * (0.6 + 0.4 * f)];
+    return sweep(rows, cols, splinePath(pts), (u, v) => {
+      const f = Math.pow(1 - v, 0.7) * capR(v, 1, 0.08, 0.001) + 0.0005;
+      return [w * f, t * (0.55 + 0.45 * f)];
     }, { up0: dirs[0] });
   };
-  const sCol = (p, u, v) => mixHex(MID, TIP, smooth(0.25, 0.95, v) * 0.85);
-  // swept-back top strands: roots along the front hairline, flowing over the top to the crown with a soft wave
-  for (let i = 0; i < 30; i++) {
-    const f = i / 29;
-    const phi = lerp(-0.95, 0.95, f) + (rng() - 0.5) * 0.08;
-    const lat0 = 0.78 + 0.06 * Math.cos(phi * 1.6);
+  // locks take the cap's colour where they lie (a uniform lock colour read as separate petals on a darker cap),
+  // a little darker at the root, a little lighter toward the tip
+  const lockCol = (p, u, v) => { const c = hairCol(p, 0.25 * smooth(0.4, 1, v)); const k = lerp(0.7, 1, smooth(0, 0.25, v)); return [c[0] * k, c[1] * k, c[2] * k]; };
+  const add = (s) => B.hair.add(refToRig(info, s), { color: lockCol, weights: W, detail: 16 });
+  // pushed-back top locks: roots along the front hairline, up over the top in loose waves, tips lifting at the crown
+  for (let i = 0; i < 13; i++) {
+    const f = i / 12;
+    const phi = lerp(-0.9, 0.9, f) + (rng() - 0.5) * 0.1;
+    const lat0 = 0.76 + 0.06 * Math.cos(phi * 1.6);
     const side = Math.sign(phi) * Math.pow(Math.abs(phi), 1.2);
-    const dirs = [dir(phi, lat0), dir(phi * 1.05, lat0 + 0.32), dir(side * 1.1 + 0.15, 1.18), dir(Math.PI - side * 0.6, 1.25), dir(Math.PI - side * 0.4, 0.95)];
-    B.hair.add(refToRig(info, strand(dirs, { w: 0.017 + rng() * 0.008, t: 0.006, off: 0.001 + rng() * 0.004, wave: 0.035, waves: 1.2 + rng() * 0.6, phase: rng() * 6, lift: 0.006 + rng() * 0.012 })), { color: sCol, weights: W, detail: 16 });
+    const dirs = [dir(phi, lat0), dir(phi * 1.05, lat0 + 0.3), dir(side * 1.1 + 0.1 * (rng() - 0.5), 1.12), dir(Math.PI - side * 0.7, 1.32)];
+    add(lock(dirs, { w: 0.03 + rng() * 0.012, t: 0.009, off: -0.001 + rng() * 0.002, wave: 0.04, waves: 1.1 + rng() * 0.6, phase: rng() * 6, lift: 0.004 + rng() * 0.008, tipLift: 0.006 + rng() * 0.012 }));
   }
-  // loose wavy strands falling onto the forehead (his right side, as on the sheet)
-  for (let i = 0; i < 3; i++) {
-    const phi = lerp(-0.5, -0.1, i / 2), lat0 = 0.95;
-    const dirs = [dir(phi, lat0 + 0.2), dir(phi - 0.08, lat0 + 0.02), dir(phi - 0.2, 0.74), dir(phi - 0.32, 0.6 + 0.04 * i)];
-    B.hair.add(refToRig(info, strand(dirs, { w: 0.011, t: 0.0035, off: 0.004 + 0.003 * i, wave: 0.03, waves: 1.0, phase: i * 1.7, rows: 12, lift: 0.006 })), { color: sCol, weights: W, detail: 16 });
+  // crown and back: locks fanning back and down to a short nape, ends flicking out (the back read as a smooth dome)
+  for (let i = 0; i < 9; i++) {
+    const phi = Math.PI + lerp(-0.85, 0.85, i / 8) + (rng() - 0.5) * 0.12;
+    const dirs = [dir(phi, 1.3), dir(phi, 0.95), dir(phi, 0.55 + rng() * 0.1)];
+    add(lock(dirs, { w: 0.026 + rng() * 0.008, t: 0.006, off: -0.0015, wave: 0.03, waves: 1, phase: rng() * 6, tipLift: 0.002 + rng() * 0.004, rows: 8 }));
+  }
+  for (let i = 0; i < 8; i++) {
+    const phi = Math.PI + lerp(-0.95, 0.95, i / 7) + (rng() - 0.5) * 0.15;
+    const dirs = [dir(phi, 0.7), dir(phi, 0.3), dir(phi, -0.1 - rng() * 0.12)];
+    add(lock(dirs, { w: 0.024 + rng() * 0.008, t: 0.005, off: -0.0018, wave: 0.025, waves: 1, phase: rng() * 6, tipLift: 0.0015 + rng() * 0.0025, rows: 7 }));
+  }
+  // loose wavy locks falling onto the forehead (his right side, as on the sheet)
+  for (let i = 0; i < 4; i++) {
+    const phi = lerp(-0.55, -0.05, i / 3), lat0 = 0.95;
+    const dirs = [dir(phi, lat0 + 0.2), dir(phi - 0.08, lat0 + 0.02), dir(phi - 0.2, 0.74), dir(phi - 0.3, 0.58 + 0.05 * (i % 2))];
+    add(lock(dirs, { w: 0.012 + 0.003 * (i % 2), t: 0.0035, off: 0.004 + 0.002 * i, wave: 0.03, waves: 1.0, phase: i * 1.7, rows: 12, lift: 0.007, tipLift: 0.004 }));
   }
 }
 
 /* ------------------------------------------------------------------ painters */
-let _mc = null;
 function mixHex(a, b, t) {
-  const ar = ((a >> 16) & 255) / 255, ag = ((a >> 8) & 255) / 255, ab = (a & 255) / 255;
-  const br = ((b >> 16) & 255) / 255, bg = ((b >> 8) & 255) / 255, bb = (b & 255) / 255;
   const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
-  _mc = [lerp(lin(ar), lin(br), t), lerp(lin(ag), lin(bg), t), lerp(lin(ab), lin(bb), t)];
-  return _mc;
+  const A = Array.isArray(a) ? a : [lin(((a >> 16) & 255) / 255), lin(((a >> 8) & 255) / 255), lin((a & 255) / 255)];
+  const B = Array.isArray(b) ? b : [lin(((b >> 16) & 255) / 255), lin(((b >> 8) & 255) / 255), lin((b & 255) / 255)];
+  return [lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t)];
 }
 
 function paintQBFace(g, w, h, uvAt) {
@@ -268,13 +296,18 @@ function paintQBFace(g, w, h, uvAt) {
   g.strokeStyle = 'rgba(140,50,40,0.45)'; g.lineWidth = 1;
   for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(sx - 8 + i * 2, sy - 4 + i); g.lineTo(sx - 2 + i * 2, sy + 3 + i * 0.6); g.stroke(); }
   // bridge-of-nose nick
-  const [nx, ny] = uvAt(0.004, 0.075, 0.1);
-  g.fillStyle = 'rgba(160,60,50,0.55)'; g.fillRect(nx - 3, ny - 1, 6, 2);
+  // (a thin feathered scratch, not a sticker rectangle)
+  const [nx, ny] = uvAt(0.006, 0.058, 0.1);
+  g.save(); g.lineCap = 'round';
+  g.strokeStyle = 'rgba(150,60,48,0.22)'; g.lineWidth = 2.2 * fs; g.beginPath(); g.moveTo(nx - 2.5 * fs, ny - 1.2 * fs); g.lineTo(nx + 2.5 * fs, ny + 0.6 * fs); g.stroke();
+  g.strokeStyle = 'rgba(140,45,38,0.45)'; g.lineWidth = 0.7 * fs; g.beginPath(); g.moveTo(nx - 2 * fs, ny - 1 * fs); g.lineTo(nx + 2 * fs, ny + 0.5 * fs); g.stroke();
+  g.restore();
   // light stubble shadow on the jaw, under-lip shadow
   const [jx, jy] = uvAt(0, -0.035);
   gr = g.createRadialGradient(jx, jy, w * 0.02, jx, jy, w * 0.3);
   gr.addColorStop(0, 'rgba(130,95,70,0.14)'); gr.addColorStop(1, 'rgba(130,95,70,0)');
-  g.fillStyle = gr; g.fillRect(0, uvAt(0, -0.004)[1], w, h);
+  // feathered top edge (a hard rect edge at the lip line read as a painted band)
+  fadeDown(g, w, h, uvAt(0, 0.006)[1], uvAt(0, -0.016)[1], (og) => { og.fillStyle = gr; og.fillRect(0, 0, w, h); });
   // grime on the forehead / temple
   const [fx, fy] = uvAt(-0.04, 0.11, 0.08);
   gr = g.createRadialGradient(fx, fy, 0, fx, fy, w * 0.07);
@@ -295,7 +328,7 @@ function paintBase(A, { base, y0, y1, L, k, NAVY, CREAM, WHITE, PANTS, yBelt0, y
     g.fillStyle = hex(PANTS); g.fillRect(0, Y(yJ), w, h - Y(yJ));
     speckle(g, w, h, 31, 4000, 0.06);
     at(0, L.crotchY + 0.06 * k, (g) => { dirt(g, 0, 0, 0.12, 0.06, { seed: 3, alpha: 0.3 }); });
-    at(Math.PI - 0.0001, L.hipY - 0.02 * k, (g) => { dirt(g, 0.0, 0, 0.18, 0.06, { seed: 4, alpha: 0.35 }); });
+    at(Math.PI - 0.35, L.crotchY + 0.03 * k, (g) => { dirt(g, 0.0, 0, 0.1, 0.05, { seed: 4, alpha: 0.16 }); });
     // fly seam + belt loops
     g.strokeStyle = 'rgba(80,65,45,0.5)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(X(0.03, yJ), Y(yJ)); g.lineTo(X(0.03, L.crotchY + 0.02 * k), Y(L.crotchY + 0.02 * k)); g.stroke();
@@ -307,7 +340,7 @@ function paintBase(A, { base, y0, y1, L, k, NAVY, CREAM, WHITE, PANTS, yBelt0, y
     g.fillStyle = '#1c1a1c'; g.fillRect(0, Y(yBelt1), w, Y(yBelt0) - Y(yBelt1));
     // big cream "12" across the chest (block numerals, thin grey border, cracked print)
     at(0, L.pecY - 0.045 * k, (g) => {
-      g.font = `900 ${0.2 * k}px ${BLOCK_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `900 ${0.17 * k}px ${BLOCK_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineJoin = 'round';
       g.strokeStyle = '#8a8478'; g.lineWidth = 0.014 * k; g.strokeText('12', 0, 0);
       g.fillStyle = hex(CREAM); g.fillText('12', 0, 0);
@@ -357,7 +390,7 @@ function paintJacket(g, w, h, M, { NAVY, CREAM, L, k }) {
     });
   }
   // chenille "H" on the left chest
-  M.at(0.78, L.pecY + 0.01 * k, (g) => chenille(g, 'H', 0, 0, 0.12 * k, { fill: CREAM, border: 0xcfc2a0, outline: 0x0d1530, seed: 11 }));
+  M.at(0.88, L.pecY + 0.015 * k, (g) => chenille(g, 'H', 0, 0, 0.105 * k, { fill: CREAM, border: 0xcfc2a0, outline: 0x0d1530, seed: 11 }));
   // back: arched HELLHOUNDS over a snarling hellhound head
   const yArc = L.armpitY + 0.065 * k;
   M.at(Math.PI, yArc, (g) => {

@@ -5,7 +5,7 @@
 // refuses to take off, thin black belt with a gold buckle, white pleated slacks, white pointed loafers with gold bits,
 // punch-perm with shaved temple corners, amber-tinted gold aviators (eyes just visible), cocky grin, split eyebrow.
 import { smooth, gauss, lerp, clamp, TAU, grid, rigid, shell, curve, capR, sweep, splinePath } from './kit.js';
-import { addHead } from './assemble.js';
+import { addHead, tuckUnderHead } from './assemble.js';
 import { arcTable } from './body.js';
 import { blobCap, refToRig, sdEllipsoid, sminH } from './hair.js';
 import { HEAD_HERO } from './head.js';
@@ -43,7 +43,7 @@ export function buildYakuza(C) {
       [L.pecY - 0.11 * k, 0.122], [L.pecY, 0.14], [L.armpitY, 0.134], [cY - 0.05 * k, 0.12], [cY, 0.106], [cY + 0.03 * k, 0.09], [cY + 0.055 * k, 0.076], [y1, 0]],
     zc: [[y0, 0], [L.hipY, -0.012], [L.waistY, 0.006], [L.pecY, 0.02], [cY, -0.004], [y1, -0.018]],
     n: [[y0, 2.2], [L.waistY, 2.3], [L.pecY, 2.4], [cY, 2.6], [y1, 2.4]],
-  }, { pec: 0.014, abs: 0.006, glute: 0.016, blade: 0.006, lat: 0.006 });
+  }, { pec: 0.02, abs: 0.009, glute: 0.016, blade: 0.006, lat: 0.008 });
   const tW = body.torsoWeights({ armBlend: 0.3, shoulderBlend: 0.7 });
   const yB0 = L.hipY + 0.085 * k, yB1 = L.hipY + 0.112 * k;
   const lowerT = body.torsoSurface(base, { y0, y1: yB1 + 0.01 * k, rows: Math.round(16 * C.lod), cols: Math.round(44 * C.lod), capBottom: true, arcU: true });
@@ -57,8 +57,9 @@ export function buildYakuza(C) {
   const plain = stripes(RED, []);
   const J = varsityJacket(C, {
     keys: {
-      a: [[L.hipY - 0.04 * k, 0.212], [L.hipY + 0.1 * k, 0.216], [L.waistY, 0.222], [L.pecY - 0.1 * k, 0.232], [L.pecY, 0.244], [L.armpitY, 0.25], [cY - 0.04 * k, 0.258],
-        [cY, 0.25], [cY + 0.03 * k, 0.216], [cY + 0.055 * k, 0.146], [cY + 0.075 * k, 0.094]],
+      // drapes from the shoulder line (a wide armpit/shoulder key read as a padded box)
+      a: [[L.hipY - 0.04 * k, 0.212], [L.hipY + 0.1 * k, 0.216], [L.waistY, 0.222], [L.pecY - 0.1 * k, 0.23], [L.pecY, 0.238], [L.armpitY, 0.238], [cY - 0.04 * k, 0.24],
+        [cY, 0.228], [cY + 0.03 * k, 0.19], [cY + 0.055 * k, 0.13], [cY + 0.075 * k, 0.094]],
       b: [[L.hipY - 0.04 * k, 0.142], [L.hipY + 0.1 * k, 0.144], [L.waistY, 0.146], [L.pecY - 0.1 * k, 0.15], [L.pecY, 0.158], [L.armpitY, 0.152], [cY - 0.04 * k, 0.14],
         [cY, 0.128], [cY + 0.03 * k, 0.11], [cY + 0.055 * k, 0.094], [cY + 0.075 * k, 0.084]],
       zc: [[L.hipY - 0.04 * k, -0.004], [L.waistY, 0.012], [L.pecY, 0.02], [cY, -0.006], [cY + 0.075 * k, -0.02]],
@@ -71,9 +72,9 @@ export function buildYakuza(C) {
     bodyFamily: 'satin', region: 'torso', bodyDetail: 3, blouse: false, ribFamily: 'satin', hemThick: 0.004 * k,
     lining: (p, u, v) => 0x8e0e18,
     rib: { hem: plain, collar: stripes(RED, [[0.0, 0.08, shade(RED, -0.25)]]), cuff: plain },
-    collarH: 0.03 * k, collarEdgeH: 0.03,
+    collarH: 0.05 * k, collarEdgeH: 0.055, camp: true, // camp collar: lies flat over the yoke and the chest
     snaps: { n: 4, color: 0xf2ead8, inset: 0.05, r: 0.0055 },
-    sleeve: { family: 'satin', regionL: 'armL', regionR: 'armR', armR, fit: 0.95, ease: 0.024, bunch: 0, top: 0.026, cap: 0.066, endY: L.elbowY + 0.075 * k, cuffLen: 0.024, detail: 3, dx: -0.004 },
+    sleeve: { family: 'satin', regionL: 'armL', regionR: 'armR', armR, fit: 0.93, ease: 0.012, bunch: 0, top: -0.018, cap: 0.06, endY: L.elbowY + 0.075 * k, cuffLen: 0.024, detail: 3, dx: -0.004 },
     skin: SKIN, skinRegion: ['misc', 'extra'],
     hand: { scale: 1.14, curl: 0.86 },
   });
@@ -124,7 +125,8 @@ export function buildYakuza(C) {
   }
 
   // ------------------------------------------------------------------ neck + chunky gold curb chain
-  B.skin.add(body.neckSurface({ r0: 0.074, r1: 0.064, rTop: 0.058 }), { color: SKIN, weights: body.neckWeights(), detail: 6 });
+  const neckS = body.neckSurface({ r0: 0.074, r1: 0.064, rTop: 0.058, rows: 16, cols: 28 });
+  B.skin.add(neckS, { color: SKIN, weights: body.neckWeights(), detail: 6 });
   {
     const pts = [];
     for (let i = 0; i <= 48; i++) {
@@ -178,24 +180,26 @@ export function buildYakuza(C) {
     head: {
       ...HEAD_HERO,
       scale: 1.05, chinUp: 0.06,
-      mandible: [0.018, -0.047, 0.065, 0.058, -0.03, -0.016, 0.015, 0.018],
-      gonion: [0.058, -0.028, -0.018, 0.018, 0.02, 0.022],
-      chin: [0, -0.046, 0.07, 0.025, 0.019, 0.019],
-      cheek: [0.047, 0.036, 0.046, 0.014, 0.011, 0.015],
+      // broad jaw on the shared bone structure (no separate cheek lump)
+      jaw: [0, -0.005, 0.031, 0.047, 0.041, 0.055],
+      gonion: [0.047, -0.01, -0.004, 0.016, 0.033, 0.031],
+      mandible: [0.015, -0.034, 0.065, 0.048, -0.026, -0.013, 0.012, 0.013],
+      chin: [0, -0.031, 0.067, 0.023, 0.017, 0.018],
       browShape: { inner: [0.011, 0.074], mid: [0.034, 0.0785], outer: [0.057, 0.0775], thick: 0.0046, depth: 0.0032, taper: 0.5 },
       ear: { c: [0.078, 0.05, -0.012], scale: 1.04 },
       colors: { skin: SKIN, lip: 0xa86458, brow: 0x16110d, lid: 0xcf9c7c },
     },
     expr: {
-      neutral: { smileL: 0.55, smileR: 0.2, lidU: 0.4, lidL: 0.24, browOutL: 0.35, browInR: -0.3 },
-      smug: { smileL: 1.0, smileR: 0.45, lidU: 0.46, lidL: 0.3, browOutL: 0.7, browInR: -0.4, cheekL: 0.8, cheekR: 0.3 },
+      neutral: { smileL: 0.55, smileR: 0.2, lidU: 0.52, lidL: 0.36, browOutL: 0.35, browInR: -0.3 },
+      smug: { smileL: 1.0, smileR: 0.45, lidU: 0.56, lidL: 0.4, browOutL: 0.7, browInR: -0.4, cheekL: 0.8, cheekR: 0.3 },
     },
   });
+  tuckUnderHead(info, neckS);
   buildPunchPerm(C, info, col.hair);
   buildAviators(C, info);
 
   // ------------------------------------------------------------------ textures
-  paintEye(A, { iris: 0x2e2015, irisFrac: 0.5, pupil: 0.42, seed: 5 });
+  paintEye(A, { iris: 0x2e2015, irisFrac: 0.56, pupil: 0.42, seed: 5 });
   paintFaceBase(A, { extra: (g, w, h, uvAt) => paintYkFace(g, w, h, uvAt) });
   paintChest(A, { base, yS0, y1, L, k, SKIN, INK });
   J.paintBody((g, w, h, M) => paintAloha(g, w, h, M, { RED, GOLD, L, k }));
@@ -342,17 +346,31 @@ function paintChest(A, { base, yS0, y1, L, k, SKIN, INK }) {
     const ppmY = h / (y1 - yS0);
     g.fillStyle = hex(SKIN); g.fillRect(0, 0, w, h);
     speckle(g, w, h, 21, 3000, 0.04, false, 1.4);
-    // abs / pec shading
-    g.fillStyle = 'rgba(120,70,50,0.12)';
     const X = (th, y) => table(y).uAt(th) * w;
-    g.fillRect(X(-0.02, L.waistY), Y(L.pecY - 0.06 * k), X(0.02, L.waistY) - X(-0.02, L.waistY), Y(yS0) - Y(L.pecY - 0.06 * k));
-    // pec lower edge + ab line shading
-    for (const sd of [-1, 1]) {
-      g.strokeStyle = 'rgba(110,60,40,0.16)'; g.lineWidth = Math.max(2, 0.012 * k * ppmY);
-      g.beginPath(); for (let j = 0; j <= 16; j++) { const th = sd * (0.05 + 0.75 * j / 16); const yy = L.pecY - 0.06 * k + 0.03 * k * Math.sin((j / 16) * Math.PI) * 0.5; g.lineTo(X(th, yy), Y(yy)); } g.stroke();
-    }
-    // irezumi chest piece (his right side finished in colour, left side still outlines only — "intern")
     const at = (th, y, fn) => { g.save(); g.translate(X(th, y), Y(y)); g.scale(w / table(y).length, ppmY); fn(g); g.restore(); };
+    // painted anatomy (the chest read pale and flat): soft form shadows in metres, warm in the creases
+    const blob = (th, y, rx, ry, rgb, a) => at(th, y, (g) => {
+      g.save(); g.scale(1, ry / rx);
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = gr; g.fillRect(-rx, -rx, 2 * rx, 2 * rx); g.restore();
+    });
+    const sh = '120,62,40', hi = '255,226,196';
+    for (const sd of [-1, 1]) {
+      blob(sd * 0.95, L.waistY + 0.05 * k, 0.07 * k, 0.16 * k, sh, 0.22); // flank turning away
+      blob(sd * 0.42, L.pecY - 0.055 * k, 0.09 * k, 0.025 * k, sh, 0.3); // under-pec shadow
+      blob(sd * 0.36, L.pecY + 0.02 * k, 0.07 * k, 0.045 * k, hi, 0.16); // pec plane catching light
+      blob(sd * 0.5, L.clavY - 0.012 * k, 0.07 * k, 0.012 * k, sh, 0.22); // under the collarbone
+      blob(sd * 0.75, L.armpitY - 0.01 * k, 0.04 * k, 0.05 * k, sh, 0.22); // armpit / lat edge
+      for (let i = 0; i < 3; i++) { // abdominal blocks: light tops, shadowed seams
+        const yy = L.pecY - 0.11 * k - i * 0.065 * k;
+        blob(sd * 0.14, yy, 0.04 * k, 0.022 * k, hi, 0.12);
+        blob(sd * 0.14, yy - 0.033 * k, 0.045 * k, 0.008 * k, sh, 0.2);
+      }
+      blob(sd * 0.42, L.hipY + 0.1 * k, 0.035 * k, 0.09 * k, sh, 0.2); // obliques -> iliac line
+    }
+    blob(0, L.pecY - 0.02 * k, 0.012 * k, 0.07 * k, sh, 0.25); // sternum groove
+    blob(0, L.waistY - 0.02 * k, 0.008 * k, 0.13 * k, sh, 0.22); // linea alba
+    // irezumi chest piece (his right side finished in colour, left side still outlines only — "intern")
     const ink = hex(INK);
     for (const sd of [-1, 1]) {
       const done = sd < 0;

@@ -641,8 +641,10 @@ export function createFightDirector(ctx, fighters) {
   }
 
   /* ------------------------------------------------------------------ focus for the camera */
-  const focus = { center: new THREE.Vector3(CX, MAT_Y + 1.1, CZ), radius: 3, intensity: 0.4, heroes: [0, 2] };
-  const fC = { v: new THREE.Vector3() }, fR = { x: 3, v: 0 }, fI = { x: 0.4, v: 0 };
+  // radius: every fighter around the centre (wide shots); heroRadius: the headline group only — the pair, or all
+  // three bodies of a double-team move — so close shots can frame the action without zooming out for the whole ring
+  const focus = { center: new THREE.Vector3(CX, MAT_Y + 1.1, CZ), radius: 3, heroRadius: 1.6, intensity: 0.4, heroes: [0, 2] };
+  const fC = { v: new THREE.Vector3() }, fR = { x: 3, v: 0 }, fH = { x: 1.6, v: 0 }, fI = { x: 0.4, v: 0 };
   const fTarget = new THREE.Vector3();
   let heroM = null, heroHold = 0;
   function updateFocus(dt) {
@@ -660,7 +662,20 @@ export function createFightDirector(ctx, fighters) {
     if (heroM && !heroM.active) heroM = null;
     let ha, hb;
     if (heroM) { ha = heroM.by.A.i; hb = (heroM.by.V || heroM.by.B || heroM.by.A).i; }
-    else { ha = focus.heroes[0]; hb = F[ha] ? F[ha].opp : focus.heroes[1]; if (hb < 0) hb = (ha + 2) % N; }
+    else {
+      ha = focus.heroes[0]; hb = F[ha] ? F[ha].opp : focus.heroes[1]; if (hb < 0) hb = (ha + 2) % N;
+      // nobody headlining and both of the pair are on the mat: frame whoever is still on their feet (the next
+      // attack comes from them) instead of two bodies lying in mid-frame with the live pair cut at the edge
+      if (F[ha].mode === 'down' && F[hb].mode === 'down') {
+        let s = -1;
+        for (let i = 0; i < N; i++) if (F[i].mode !== 'down') { s = i; break; }
+        if (s >= 0) {
+          ha = s; hb = F[s].opp >= 0 && F[F[s].opp].mode !== 'down' ? F[s].opp : -1;
+          for (let i = 0; i < N && hb < 0; i++) if (i !== s && F[i].mode !== 'down') hb = i;
+          if (hb < 0) hb = F[s].opp >= 0 ? F[s].opp : (s + 2) % N;
+        }
+      }
+    }
     focus.heroes[0] = ha; focus.heroes[1] = hb;
     // centre: headline pair's chests, with a little pull toward the whole group
     fTarget.set(0, 0, 0);
@@ -671,6 +686,9 @@ export function createFightDirector(ctx, fighters) {
     let rad = 0;
     for (const P of F) rad = Math.max(rad, Math.hypot(P.pos.x - focus.center.x, P.pos.z - focus.center.z));
     focus.radius = damp(fR, clamp(rad + 0.6, 1.2, 7), 0.9, dt);
+    let hr = Math.max(Math.hypot(F[ha].pos.x - focus.center.x, F[ha].pos.z - focus.center.z), Math.hypot(F[hb].pos.x - focus.center.x, F[hb].pos.z - focus.center.z));
+    if (heroM) for (const P of heroM.parts) hr = Math.max(hr, Math.hypot(P.pos.x - focus.center.x, P.pos.z - focus.center.z));
+    focus.heroRadius = damp(fH, clamp(hr + 0.6, 1.0, 7), 0.9, dt);
     let it = 0.25;
     for (const m of live) if (m.phase === 'run') it = Math.max(it, m.def.energy * (0.55 + 0.45 * smoothstep(0, 0.6, m.t)));
     it = Math.max(it, hype);

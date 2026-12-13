@@ -18,13 +18,16 @@
 //
 // Allocation-free per frame: shots live in three pooled objects that rotate (prev / cur / spare).
 import { clamp, lerp, smoother, smootherstep, wrapAngle, springVec, springScalar } from './curves.js';
+import { arenaKeepOuts } from '../world/arena/keepouts.js';
 
 export const SHOT = { HERO_LOW: 0, HIGH_WIDE: 1, TURNBUCKLE: 2, APRON_DOLLY: 3, SLOW_ORBIT: 4, WIDE_ORBIT: 5, CRANE: 6 };
 export const SHOT_NAMES = ['heroLow', 'highWide', 'turnbuckle', 'apronDolly', 'slowOrbit', 'wideOrbit', 'craneReveal'];
 const OUTER = [false, true, false, false, false, true, true];
-// zoom-to-fit per shot kind: target bully height as a fraction of frame height, and how strongly the lens follows it
-const FIT_H = [0.42, 0.2, 0.42, 0.4, 0.36, 0.25, 0.22];
-const FIT_W = [0.35, 0.8, 0.3, 0.35, 0.35, 0.8, 0.8];
+// zoom-to-fit per shot kind: target bully height as a fraction of frame height, and how strongly the lens follows it.
+// A phone screen needs big fighters (refs/hero, refs/motion: wrestlers fill 40–60 % of the frame height): close shots
+// fit the headline group (the pair, or the trio of a double-team move), wide shots the whole ring.
+const FIT_H = [0.5, 0.3, 0.46, 0.48, 0.42, 0.33, 0.22];
+const FIT_W = [0.6, 0.8, 0.5, 0.6, 0.55, 0.8, 0.8];
 const DESIGN_AR = 852 / 393;
 
 // Ring-coordinate shape. Inner band: exponent 5 (hugs the square ring). Outer band: exponent 4 (rounder corners: a
@@ -50,7 +53,7 @@ export function seNorm(x, z) {
 // u - tau*(1 - e^(-u/tau)): starts at rest, reaches a constant unit rate after ~2 tau. Used for every shot drift
 // so a shot never stops dead at its end (the next shot blends over a still-moving camera = no stall).
 const ramp = (u, tau = 1.6) => (u <= 0 ? 0 : u - tau * (1 - Math.exp(-u / tau)));
-const BLEND_MAX = 4.2; // longest blend (s); band changes and the crane take BLEND_BAND
+const BLEND_MAX = 5.0; // longest blend (s); band changes and the crane take BLEND_BAND
 const BLEND_BAND = 3.6;
 const AXIS_TOL = 0.35; // band changes only within this azimuth of an axis (rad)
 const OUTER_SPAN = 1.45; // outer shots keep |wrap(a - π)| <= this (away from the +Z mast)
@@ -59,18 +62,27 @@ const OUTER_SPAN = 1.45; // outer shots keep |wrap(a - π)| <= this (away from t
  * @param ctx   main ctx (THREE, layout, focus(), fighters, params)
  * @param opts  { seed, sunAz } — sunAz = azimuth of the hell-sun (atan2(x,z)); the "money" side looks toward it.
  */
-export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1) } = {}) {
+export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1), frame = null } = {}) {
+  // action-safe part of the frame (fractions of width / height), kept up to date by the director from the UI layout
+  const safe = frame || { w: 0.55, h: 0.64 };
   const { THREE, layout } = ctx;
-  const { MAT_Y, ROOF_Y, RING, FIGHT_HALF, TOWER } = layout;
+  const { MAT_Y, RING, FIGHT_HALF } = layout;
   const CX = RING.center[0], CZ = RING.center[2];
-  const APRON_HALF = RING.inner / 2 + RING.apron; // 6.1
   const A0 = wrapAngle(sunAz + Math.PI); // camera azimuth that looks straight at the eclipse over the ring
-  const TRUSS_LOW = 6.0; // camera never above this (relative to the mat) while over the truss footprint
-  const TRUSS_Q = 11.2; // truss towers at ±9.6 (world/arena/rig.js) = q 11.03 on the diagonals, 9.6 on the axes
-  const ROPE_Q = 7.2; // keep-out (q) around the ring below fighter height: apron 6.1 -> 1.1 m clear on the axes, 0.17 m on the diagonals
-  const CORNER_C = 9.1, CORNER_R = 2.2, CORNER_TOP = ROOF_Y + 14.5 - MAT_Y; // truss tower + speakers + pyro jet
-  const SPIRE_X = TOWER.spireOffset[0], SPIRE_Z = TOWER.spireOffset[2], SPIRE_R = 5.6;
-  const DECK_HALF = TOWER.deckSize / 2 - 1.4;
+  // Keep-outs come from the arena (ctx.arena.keepOuts, built from the arena builders' live dimensions); the same
+  // pure-data module supplies them when the arena is not loaded (?only=..., node self-test).
+  const K = ctx.arena?.keepOuts || arenaKeepOuts(layout);
+  const TRUSS_LOW = K.truss.camMaxH; // camera never above this (relative to the mat) while over the truss footprint
+  const TRUSS_Q = K.truss.q; // truss towers at ±9.6 = q 11.03 on the diagonals, 9.6 on the axes (+ margin)
+  const ROPE_Q = K.ring.ropeQ; // keep-out (q) around the ring below fighter height: apron 6.1 -> 1.1 m clear on the axes, 0.17 m on the diagonals
+  const CORNERS = K.corners.map((c) => ({ x: c.x - CX, z: c.z - CZ, r: c.r, top: c.y1 - MAT_Y })); // truss tower + speakers + pyro jet
+  const SPIRE = K.spire;
+  const DECK_HALF = K.deck.inner;
+  // tall deck props (totems, riser, water tank, HVAC): smooth radial pushes below their tops (pure insurance —
+  // the scheduled shots never come near them)
+  const PROPS = K.solids.filter((o) => /totem|riser|water tank|HVAC/.test(o.name)).map((o) => (o.kind === 'cyl'
+    ? { x: o.x - CX, z: o.z - CZ, r: o.r, top: o.y1 - MAT_Y }
+    : { x: (o.x0 + o.x1) / 2 - CX, z: (o.z0 + o.z1) / 2 - CZ, r: 0.5 * Math.hypot(o.x1 - o.x0, o.z1 - o.z0), top: o.y1 - MAT_Y }));
 
   const rng = layout.makeRng((seed ^ 0x5eedca3) >>> 0);
   const rr = (a, b) => a + (b - a) * rng();
@@ -82,11 +94,22 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
     if (Math.abs(wrapAngle(ax)) < 0.1) ax = wrapAngle(a) >= 0 ? Math.PI / 2 : -Math.PI / 2;
     return ax;
   };
+  // Corner posts stand on the diagonals (top MAT_Y+1.75). A low camera must never sweep across a diagonal: the post
+  // would wipe through the frame at arm's length. diagBelow = the diagonal at or just below azimuth a.
+  const DIAG = Math.PI / 4, QUAD = Math.PI / 2;
+  const diagBelow = (a) => Math.floor((wrapAngle(a) - DIAG) / QUAD) * QUAD + DIAG;
+  /** The over-the-post shot sits just on the + side of its diagonal: the previous camera must already be there. */
+  const turnbuckleOK = (pa0, pa1) => {
+    const d = diagBelow(pa1);
+    return wrapAngle(pa1 - d) <= 0.95 && wrapAngle(pa0 - d) >= 0 && wrapAngle(pa0 - d) <= QUAD;
+  };
 
   // ---- shot pool ---------------------------------------------------------------------------------------------
   const mkShot = () => ({ kind: 0, t0: 0, dur: 8, blend: 2.4, a0: 0, aRate: 0, q0: 8, qRate: 0, h0: 2, hRate: 0, ly: 0, fov0: 40, fovRate: 0, lat0: 0, latRate: 0, index: 0 });
   let prev = mkShot(), cur = mkShot(), spare = mkShot();
-  const deck = [SHOT.HIGH_WIDE, SHOT.TURNBUCKLE, SHOT.APRON_DOLLY, SHOT.SLOW_ORBIT, SHOT.HERO_LOW, SHOT.WIDE_ORBIT, SHOT.HERO_LOW];
+  // biased toward the close shots (low hero, over-the-turnbuckle, apron dolly): on a phone the wides read small,
+  // so they come up about one shot in five and are kept short (see planShot)
+  const deck = [SHOT.HERO_LOW, SHOT.TURNBUCKLE, SHOT.APRON_DOLLY, SHOT.HERO_LOW, SHOT.SLOW_ORBIT, SHOT.APRON_DOLLY, SHOT.HERO_LOW, SHOT.WIDE_ORBIT, SHOT.TURNBUCKLE, SHOT.HIGH_WIDE];
   let deckPos = deck.length, nextCrane = 60;
 
   function drawKind(avoid) {
@@ -112,7 +135,11 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
         const k = wantCrane && tries === 0 ? SHOT.CRANE : drawKind(p.kind);
         if (OUTER[k] === pOuter) {
           // same band: inner may go anywhere; outer must stay on the −Z half
-          if (k === SHOT.TURNBUCKLE && pOuter) continue;
+          if (k === SHOT.TURNBUCKLE && (pOuter || !turnbuckleOK(pa0, pa1))) {
+            // not from here: defer it one slot (the next card is drawn now, the turnbuckle comes up after it)
+            if (deckPos < deck.length) { deck[deckPos - 1] = deck[deckPos]; deck[deckPos] = k; deckPos--; }
+            continue;
+          }
           kind = k; axis = OUTER[k] ? outerAxis(pa1) : nearestAxis(pa1);
         } else {
           // band change: only near an axis, at both ends of the blend window; never via a diagonal shot
@@ -126,7 +153,7 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
     }
     const bandChange = !first && OUTER[kind] !== pOuter;
     s.kind = kind; s.t0 = t0; s.index = first ? 0 : p.index + 1;
-    s.dur = rr(6.2, 9.6); s.aRate = 0; s.qRate = 0; s.hRate = 0; s.fovRate = 0; s.lat0 = 0; s.latRate = 0; s.ly = 0;
+    s.dur = OUTER[kind] ? rr(4.6, 6.0) : rr(6.2, 9.6); s.aRate = 0; s.qRate = 0; s.hRate = 0; s.fovRate = 0; s.lat0 = 0; s.latRate = 0; s.ly = 0;
     // azimuth helpers: near the previous camera (inner) / on the band-change axis / inside the outer span
     // (an outer move travels twice the distance per radian: keep its swing shorter)
     const maxSwing = OUTER[kind] ? 0.7 : 1.0;
@@ -142,12 +169,23 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
         s.ly = 0.12; s.fov0 = 35; s.fovRate = -0.08;
         if (bandChange) s.aRate = -Math.sign(s.a0 - axis || 1) * 0.012; // drift back toward the axis
         if (first) { s.dur = 9.5; s.a0 = A0 + 0.16; s.aRate = 0.016; s.h0 = 1.0; s.q0 = 7.55; }
+        else {
+          // at rope height a corner post (top 1.75 m, ~1.5 m away on the diagonal) would fill the frame: keep the
+          // eye ≥ 0.36 rad off every diagonal (post out of frame even with the menu lens shift), push toward the
+          // previous camera (shorter swing) and drift away from the post
+          // (and never across a diagonal from the previous camera: stay in pa1's quadrant)
+          const lo = diagBelow(pa1);
+          if (wrapAngle(s.a0 - lo) < 0.36) { s.a0 = lo + 0.36; s.aRate = Math.abs(s.aRate); }
+          else if (wrapAngle(s.a0 - lo) > QUAD - 0.36) { s.a0 = lo + QUAD - 0.36; s.aRate = -Math.abs(s.aRate); }
+          const end = wrapAngle(s.a0 + s.aRate * s.dur - lo);
+          if (end < 0.3 || end > QUAD - 0.3) s.aRate = -s.aRate; // the drift turns back into the quadrant
+        }
         break;
       case SHOT.TURNBUCKLE: { // just behind and above a corner post (refs/hero/02): post + pad in the near ground,
         // ropes running diagonally into depth. A camera at azimuth (diagonal + δ) sees the post ≈ 7.8·sin δ m to
         // the LEFT of its line to the ring centre: δ ≈ 0.05 puts it just right of the menu (x ≈ 0.48) instead of in
         // front of the action, and the slow drift slides it out under the menu (parallax reveal).
-        const cA = nearestAxis(wrapAngle(pa1) - Math.PI / 4) + Math.PI / 4; // nearest diagonal
+        const cA = diagBelow(pa1); // the diagonal the previous camera is already on the + side of (turnbuckleOK)
         s.a0 = cA + rr(0.04, 0.06); s.aRate = 0.008;
         s.q0 = 7.85; s.h0 = rr(2.3, 2.5); s.hRate = -0.025; s.ly = -0.05; s.fov0 = 38; s.fovRate = -0.06;
         break;
@@ -180,7 +218,7 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
     // blend length grows with the distance travelled around the ring (≈ arc length at the mean radius), so the
     // peak sweep speed — and the lateral acceleration when a sweep rounds a corner — stays bounded
     const arc = Math.abs(wrapAngle(s.a0 - pa0)) * 0.5 * (s.q0 + (first ? s.q0 : p.q0));
-    s.blend = first ? 0 : bandChange || kind === SHOT.CRANE ? BLEND_BAND : clamp(1.6 + arc * 0.26, 2.2, BLEND_MAX);
+    s.blend = first ? 0 : bandChange || kind === SHOT.CRANE ? BLEND_BAND : clamp(1.6 + arc * 0.3, 2.2, BLEND_MAX);
     return s;
   }
 
@@ -199,14 +237,14 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
   const V = () => new THREE.Vector3();
   const ringC = new THREE.Vector3(CX, MAT_Y + 1.0, CZ);
   const focusRaw = V(), focusS = V(), focusV = V(), favPos = V(), tmp = V(), xz = { x: 0, z: 0 };
-  const radiusS = [3, 0], intensS = [0.5, 0], favW = [0, 0], favBias = [0, 0];
+  const radiusS = [3, 0], heroS = [1.6, 0], intensS = [0.5, 0], favW = [0, 0], favBias = [0, 0];
   const desPos = V(), desLook = V(), pos = V(), posV = V(), look = V(), lookV = V(), camPos = V();
   const fovS = [40, 0];
   const xzFit = { x: 0, z: 0 };
   const evA = { a: 0, q: 0, h: 0, lx: 0, ly: 0, lz: 0, fov: 40 }, evB = { a: 0, q: 0, h: 0, lx: 0, ly: 0, lz: 0, fov: 40 }, cr = { q: 0, h: 0, tilt: 0 };
   let favId = null, favFighter = null, favSearched = false, active = false;
   const out = { pos: camPos, look, fov: 40, shot: 'heroLow', shotIndex: 0, blend: 1 };
-  const fin = { r: 3, it: 0.5, favTarget: 0 }; // readFocus result (reused)
+  const fin = { r: 3, hr: 1.6, it: 0.5, favTarget: 0 }; // readFocus result (reused)
   focusS.copy(ringC);
 
   // initial schedule
@@ -228,6 +266,7 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
     focusRaw.z = clamp(focusRaw.z, CZ - FIGHT_HALF - 0.4, CZ + FIGHT_HALF + 0.4);
     focusRaw.y = clamp(focusRaw.y, MAT_Y + 0.6, MAT_Y + 1.7);
     fin.r = f && Number.isFinite(f.radius) ? clamp(f.radius, 1, 7) : 3;
+    fin.hr = f && Number.isFinite(f.heroRadius) ? clamp(f.heroRadius, 1, fin.r) : fin.r;
     fin.it = f && Number.isFinite(f.intensity) ? clamp(f.intensity, 0, 1) : 0.5;
     // favoured fighter (roster UI highlight): keep tracking after release so the focus glides back
     fin.favTarget = 0;
@@ -246,12 +285,13 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
   /** Evaluate shot s at ring time tau into o (ring coordinates + look point + fov). */
   function evalShot(s, tau, o) {
     const u = Math.max(0, tau - s.t0);
-    const R = radiusS[0], I = intensS[0], W = favW[0];
-    const rz = ramp(u);
     const outer = OUTER[s.kind];
+    // close shots frame the headline group (pair / double-team trio), wide shots everybody
+    const R = outer || s.kind === SHOT.CRANE ? radiusS[0] : heroS[0], I = intensS[0], W = favW[0];
+    const rz = ramp(u);
     // adapt to the spread of the action: wider fight -> step back and open up; big moments -> ease in a touch.
     // Inner shots adapt mostly with the lens (their band is narrow), outer shots with distance.
-    const spread = clamp((R - 3) / 3, -0.4, 1.2);
+    const spread = outer ? clamp((R - 3) / 3, -0.4, 1.2) : clamp((R - 2.2) / 2.5, -0.4, 1.2);
     const qAdapt = outer ? spread * 1.0 - 0.4 * I : clamp(spread * 0.35 - 0.15 * I - 0.25 * W, -0.15, 0.25);
     const fovAdapt = spread * (outer ? 2.5 : 5.0) - 1.5 * I - 2.5 * W;
     o.a = s.a0 + s.aRate * rz;
@@ -285,14 +325,15 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
     }
     if (outer) o.a = Math.PI + clamp(wrapAngle(o.a - Math.PI), -OUTER_SPAN, OUTER_SPAN);
     // Zoom to fit (a broadcast operator riding the zoom): the lens follows the camera-to-action distance so the
-    // fighters keep a steady size — FIT_H[kind] of the frame height for a 2.2 m bully, and the whole group (radius R)
-    // inside the action-safe 55 % of the width. Outer shots lean on it hard (the action can be 9 or 21 m away),
-    // inner shots only a little. Inputs are springed, so the zoom breathes slowly.
+    // fighters keep a steady size — FIT_H[kind] of the frame height for a 2.2 m bully, and the group (radius R)
+    // inside the UI's action-safe width (safe.w, from ctx.ui.safeRect via the director; 55 % by default) and a
+    // standing bully inside its height. Outer shots lean on it hard (the action can be 9 or 21 m away), close shots
+    // a little less. Inputs are springed, so the zoom breathes slowly.
     const fitW = FIT_W[s.kind];
     if (fitW > 0) {
       ringXZ(o.a, o.q, xzFit);
       const dist = Math.max(2.5, Math.hypot(CX + xzFit.x - focusS.x, MAT_Y + o.h - focusS.y, CZ + xzFit.z - focusS.z));
-      const frameH = Math.max(2.2 / FIT_H[s.kind], (2 * R + 2) / (0.55 * DESIGN_AR));
+      const frameH = Math.max(2.2 / FIT_H[s.kind], (2 * R + 1.6) / (safe.w * DESIGN_AR), 2.4 / Math.max(0.3, safe.h));
       const fitFov = (2 * Math.atan(frameH / (2 * dist)) * 180) / Math.PI;
       o.fov = lerp(o.fov, clamp(fitFov, 24, 46), fitW * (s.kind === SHOT.CRANE ? 1 - cr.tilt : 1));
     }
@@ -356,12 +397,18 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
       const sc = softMax(qs, need, 0.15) / qs;
       cnX *= sc; cnZ *= sc;
     }
-    // corner towers (truss leg + speakers + pyro jet): push out radially from the nearest corner centre (the far
-    // corners are > 9 m away, where the push is ~1e-7 m, so picking the nearest by sign is seamless)
-    const cornerW = 1 - smootherstep(CORNER_TOP - 1, CORNER_TOP + 1, hy);
-    pushDisc((cnX < 0 ? -1 : 1) * CORNER_C, (cnZ < 0 ? -1 : 1) * CORNER_C, CORNER_R, 0.45, cornerW);
+    // corner towers (truss leg + speakers + pyro jet): push out radially from each corner centre (the far corners
+    // are > 9 m away, where the softplus push is ~1e-7 m, so evaluating all four is seamless)
+    for (let i = 0; i < CORNERS.length; i++) {
+      const c = CORNERS[i];
+      pushDisc(c.x, c.z, c.r, 0.45, 1 - smootherstep(c.top - 1, c.top + 1, hy));
+    }
+    for (let i = 0; i < PROPS.length; i++) {
+      const o = PROPS[i];
+      pushDisc(o.x, o.z, o.r, 0.45, 1 - smootherstep(o.top + 0.3, o.top + 1.3, hy));
+    }
     // mast / spire base behind the ring (+Z)
-    pushDisc(SPIRE_X - CX, SPIRE_Z - CZ, SPIRE_R, 0.45, 1 - smootherstep(42, 46, hy));
+    pushDisc(SPIRE.x - CX, SPIRE.z - CZ, SPIRE.r, 0.45, 1 - smootherstep(SPIRE.fadeFrom, SPIRE.fadeTo, hy));
     // truss band: over the truss footprint stay below it
     qs = seNorm(cnX, cnZ);
     const overTruss = 1 - smootherstep(TRUSS_Q, TRUSS_Q + 1.5, qs);
@@ -381,7 +428,7 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
     const f = readFocus();
     if (snap) {
       focusS.copy(f.favTarget ? favPos : focusRaw); focusV.set(0, 0, 0);
-      radiusS[0] = f.r; radiusS[1] = 0; intensS[0] = f.it; intensS[1] = 0; favW[0] = f.favTarget; favW[1] = 0; favBias[0] = 0; favBias[1] = 0;
+      radiusS[0] = f.r; radiusS[1] = 0; heroS[0] = f.hr; heroS[1] = 0; intensS[0] = f.it; intensS[1] = 0; favW[0] = f.favTarget; favW[1] = 0; favBias[0] = 0; favBias[1] = 0;
     } else {
       springScalar(favW, f.favTarget, 2.2, dt);
       // blended focus target: fight focus pulled toward the favoured fighter
@@ -400,6 +447,7 @@ export function createRingsideRig(ctx, { seed = 1337, sunAz = Math.atan2(0.25, 1
       }
       springScalar(favBias, biasT, 1.1, dt);
       springScalar(radiusS, f.r, 1.2, dt);
+      springScalar(heroS, f.hr, 1.2, dt);
       springScalar(intensS, f.it, 1.5, dt);
     }
     const fov = desired(tau);

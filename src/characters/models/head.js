@@ -54,8 +54,10 @@ export const HEAD_DEFAULT = {
 };
 
 /**
- * Stylised-realism preset (user design sheets: heroic, square-jawed, hooded eyes) — tighter blends, a U-shaped
- * jaw instead of a ball, subtle mouth barrel, deeper-set smaller eyes. Spread into opts.head and override per face.
+ * Stylised-realism preset (user design sheets: heroic, square-jawed, hooded eyes). Real-head thirds: nasion ->
+ * subnasale ~ subnasale -> menton (the old preset's lower face was ~1.7x the middle third = caricature), mouth ~2 cm
+ * under the nose, a small straight nose (alar width ~3.6 cm, tip ~2.4 cm proud of the lip), no cheek lumps, brows
+ * painted into the face tile (browPaint) instead of geometry strips. Spread into opts.head and override per face.
  */
 export const HEAD_HERO = {
   k: 0.012,
@@ -66,33 +68,47 @@ export const HEAD_HERO = {
   hairCenter: [0, 0.06, 0.03],
   cranium: [0, 0.094, -0.014, 0.076, 0.096, 0.1],
   forehead: [0, 0.108, 0.024, 0.067, 0.064, 0.072],
-  jaw: [0, -0.006, 0.03, 0.05, 0.038, 0.056], // soft face mass (cheeks/mouth region); bones below give the shape
-  gonion: [0.054, -0.03, -0.02, 0.015, 0.019, 0.02],
-  mandible: [0.015, -0.047, 0.066, 0.054, -0.032, -0.018, 0.013, 0.015],
-  ramus: [0.056, -0.03, -0.02, 0.062, 0.025, -0.014, 0.014, 0.013],
-  zygo: [0.042, 0.058, 0.055, 0.066, 0.052, 0.008, 0.006, 0.0065],
-  chin: [0, -0.046, 0.071, 0.023, 0.018, 0.018],
-  cheek: [0.046, 0.038, 0.046, 0.013, 0.01, 0.014],
+  jaw: [0, -0.004, 0.032, 0.043, 0.04, 0.054], // soft lower-face mass; the bones below give the shape
+  // masseter: a broad flat mass from the cheekbone to the jaw corner (a ramus rod read as a lump under the ear)
+  gonion: [0.043, -0.008, -0.004, 0.015, 0.032, 0.03], gonionK: 1.6,
+  mandible: [0.013, -0.033, 0.064, 0.045, -0.025, -0.014, 0.011, 0.012], mandibleK: 1.8,
+  ramus: null,
+  zygo: [0.041, 0.054, 0.05, 0.061, 0.049, 0.012, 0.0075, 0.0075], zygoK: 1.6, // broad soft cheekbone, not a rod
+  chin: [0, -0.03, 0.066, 0.021, 0.016, 0.018], chinK: 1.6,
+  cheek: null,
   hollow: null,
-  muzzle: [0, 0.006, 0.064, 0.029, 0.026, 0.027],
-  brow: { y: 0.085, z: 0.086, halfW: 0.044, r: 0.0125, drop: 0.004 },
-  nose: { top: [0, 0.08, 0.092], tip: [0, 0.037, 0.114], rTop: 0.0072, rTip: 0.0108, wing: [0.0122, 0.032, 0.099], rWing: 0.0082, k: 0.011 },
-  eye: { c: [0.032, 0.062, 0.076], r: 0.0118, socket: [0.0155, 0.0115, 0.0095], tilt: 0.03, iris: 0.5 },
-  mouth: { y: 0.004, w: 0.048, lip: 0.0034, lipLow: 0.0046, depth: 0.0018 },
-  // neck blended wide and forward: gives the sloped under-jaw / throat instead of a ledge onto a cylinder
-  neck: [0, 0.0, -0.012, 0, -0.13, -0.022, 0.05], neckBlend: 2.4,
+  // cheek soft tissue (fills the hollow under the zygoma) + nasal pyramid (maxilla frontal process) so the nose
+  // sides slope into the cheeks instead of standing proud as a narrow column that rim light streaks down
+  masses: [[0.032, 0.032, 0.05, 0.027, 0.03, 0.034, 0.018, 1], [0, 0.05, 0.064, 0.022, 0.034, 0.026, 0.01, 0]],
+  muzzle: [0, 0.01, 0.058, 0.036, 0.028, 0.028], // broad, shallow mouth barrel (a narrow one creases at the sides)
+  brow: { y: 0.085, z: 0.086, halfW: 0.044, r: 0.011, drop: 0.004 }, browK: 1.3,
+  nose: { top: [0, 0.079, 0.09], tip: [0, 0.035, 0.105], rTop: 0.006, rTip: 0.0085, wing: [0.011, 0.031, 0.093], rWing: 0.0068, k: 0.008 },
+  eye: { c: [0.032, 0.062, 0.0745], r: 0.0118, socket: [0.0155, 0.0115, 0.0095], tilt: 0.03, iris: 0.5 },
+  mouth: { y: 0.007, w: 0.046, lip: 0.0028, lipLow: 0.0038, depth: 0.0018 },
+  jawHinge: [0, 0.036, -0.004],
+  // thin neck stub hidden inside the body neck (body.neckSurface): the body neck meets the head along the jaw line
+  // instead of intersecting a second, coarser neck half way down (that read as a jagged collar of skin)
+  neck: [0, -0.01, -0.02, 0, -0.11, -0.024, 0.042], neckBlend: 1.5,
   browShape: { inner: [0.011, 0.0745], mid: [0.034, 0.078], outer: [0.058, 0.0745], thick: 0.0055, depth: 0.0032, taper: 0.35 },
+  browPaint: true,
 };
 
 export const EXPR_BASE = { jaw: 0, smileL: 0, smileR: 0, sneerL: 0, sneerR: 0, liftU: 0, dropL: 0, wide: 0, browInL: 0, browInR: 0, browOutL: 0, browOutR: 0, lidU: 0.16, lidL: 0.12, cheekL: 0, cheekR: 0 };
 export const EXPRESSIONS = {
   smug: { smileL: 1.0, smileR: 0.15, browOutR: 0.75, browInR: 0.15, browInL: -0.35, lidU: 0.32, lidL: 0.22, cheekL: 0.7, jaw: 0.0 },
-  shout: { jaw: 0.36, wide: 0.6, liftU: 0.005, dropL: 0.003, browInL: -1, browInR: -1, browOutL: 0.25, browOutR: 0.25, lidU: 0.02, lidL: 0.05, sneerL: 0.8, sneerR: 0.8 },
+  shout: { jaw: 0.24, wide: 0.32, liftU: 0.004, dropL: 0.003, browInL: -1, browInR: -1, browOutL: 0.25, browOutR: 0.25, lidU: 0.32, lidL: 0.38, sneerL: 1, sneerR: 1 },
   hurt: { jaw: 0.07, wide: 1.0, liftU: 0.005, dropL: 0.006, smileL: -0.5, smileR: -0.5, browInL: 1, browInR: 1, browOutL: -0.5, browOutR: -0.5, lidU: 0.68, lidL: 0.5, cheekL: 0.5, cheekR: 0.5 },
   laugh: { jaw: 0.3, smileL: 1.1, smileR: 1.1, wide: 0.35, liftU: 0.004, browInL: 0.45, browInR: 0.45, lidU: 0.55, lidL: 0.55, cheekL: 1, cheekR: 1 },
   blink: { lidU: 1.0, lidL: 0.22 },
 };
 export const MORPHS = ['smug', 'shout', 'hurt', 'laugh', 'blink'];
+
+const _lc = new THREE.Color();
+const linC = (hex) => { _lc.setHex(hex); return [_lc.r, _lc.g, _lc.b]; };
+const shadeHex = (c, f) => {
+  const m = (v) => Math.max(0, Math.min(255, Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f))));
+  return (m((c >> 16) & 255) << 16) | (m((c >> 8) & 255) << 8) | m(c & 255);
+};
 
 function merge(a, b) {
   const o = { ...a };
@@ -103,34 +119,39 @@ function merge(a, b) {
   return o;
 }
 
-export function headSDF(h) {
+export function headSDF(h, { noSocket = false } = {}) {
   const parts = [];
   const U = (f, k = h.k) => parts.push([f, k, 0]);
   const S = (f, k) => parts.push([f, k, 1]);
   U(sdEll(...h.cranium));
   U(sdEll(...h.forehead));
   U(sdEll(...h.jaw));
-  U(sdEll(...h.chin), h.k * 0.9);
+  U(sdEll(...h.chin), h.k * (h.chinK ?? 0.9));
   U(sdEll(...h.muzzle));
   for (const s of [-1, 1]) {
-    U(sdEll(s * h.gonion[0], h.gonion[1], h.gonion[2], h.gonion[3], h.gonion[4], h.gonion[5]));
+    if (h.gonion) U(sdEll(s * h.gonion[0], h.gonion[1], h.gonion[2], h.gonion[3], h.gonion[4], h.gonion[5]), h.k * (h.gonionK ?? 1));
     if (h.cheek) U(sdEll(s * h.cheek[0], h.cheek[1], h.cheek[2], h.cheek[3], h.cheek[4], h.cheek[5]), h.k * 0.8);
   }
   // optional bony structure (HEAD_HERO): mandible bars chin -> jaw angle, ramus up to the ear, zygomatic arches
   const bar = (m, k) => { for (const sd of [-1, 1]) U(sdCap(sd * m[0], m[1], m[2], sd * m[3], m[4], m[5], m[6], m[7] ?? m[6]), k); };
-  if (h.mandible) bar(h.mandible, h.k * 1.4);
-  if (h.ramus) bar(h.ramus, h.k * 1.2);
-  if (h.zygo) bar(h.zygo, h.k * 0.7);
+  if (h.mandible) bar(h.mandible, h.k * (h.mandibleK ?? 1.4));
+  if (h.ramus) bar(h.ramus, h.k * (h.ramusK ?? 1.2));
+  if (h.zygo) bar(h.zygo, h.k * (h.zygoK ?? 0.7));
+  // extra soft-tissue masses: [cx, cy, cz, rx, ry, rz, blend, mirrored(1|0)]
+  for (const m of h.masses || []) {
+    if (m[7]) for (const sd of [-1, 1]) U(sdEll(sd * m[0], m[1], m[2], m[3], m[4], m[5]), m[6]);
+    else U(sdEll(m[0], m[1], m[2], m[3], m[4], m[5]), m[6]);
+  }
   const b = h.brow;
-  U(sdCap(-b.halfW, b.y - b.drop, b.z - 0.006, 0, b.y, b.z, b.r * 0.9, b.r), h.k * 0.6);
-  U(sdCap(b.halfW, b.y - b.drop, b.z - 0.006, 0, b.y, b.z, b.r * 0.9, b.r), h.k * 0.6);
+  U(sdCap(-b.halfW, b.y - b.drop, b.z - 0.006, 0, b.y, b.z, b.r * 0.9, b.r), h.k * (h.browK ?? 0.6));
+  U(sdCap(b.halfW, b.y - b.drop, b.z - 0.006, 0, b.y, b.z, b.r * 0.9, b.r), h.k * (h.browK ?? 0.6));
   const n = h.nose;
   U(sdCap(n.top[0], n.top[1], n.top[2], n.tip[0], n.tip[1], n.tip[2], n.rTop, n.rTip * 0.8), n.k);
   U(sdEll(n.tip[0], n.tip[1], n.tip[2] - 0.002, n.rTip, n.rTip * 0.9, n.rTip * 0.95), n.k);
   for (const s of [-1, 1]) U(sdEll(s * n.wing[0], n.wing[1], n.wing[2], n.rWing, n.rWing * 0.85, n.rWing), n.k * 1.2);
   U(sdCap(...h.neck), h.k * (h.neckBlend ?? 1.5));
   const e = h.eye;
-  for (const s of [-1, 1]) S(sdEll(s * e.c[0], e.c[1] + 0.001, e.c[2] + 0.009, e.socket[0], e.socket[1], e.socket[2]), 0.006);
+  if (!noSocket) for (const s of [-1, 1]) S(sdEll(s * e.c[0], e.c[1] + 0.001, e.c[2] + 0.009, e.socket[0], e.socket[1], e.socket[2]), 0.006);
   if (h.hollow) { const o = h.hollow; for (const s of [-1, 1]) S(sdEll(s * o[0], o[1], o[2], o[3], o[4], o[5]), o[6]); }
   return (x, y, z) => {
     let d = parts[0][0](x, y, z);
@@ -172,6 +193,7 @@ export function faceTileUV(x, y, z) {
 export function buildHead(opts) {
   const h = merge(HEAD_DEFAULT, opts.head || {});
   const sdf = headSDF(h);
+  const sdfNS = headSDF(h, { noSocket: true }); // face surface as if the eye sockets were not cut (lid tuck)
   const s = h.scale;
   // geometry origin = head joint + offset (lifting the head above the pivot lengthens the visible neck)
   const off = h.offset || [0, 0, 0];
@@ -227,6 +249,15 @@ export function buildHead(opts) {
       q[1] += (ch * 0.004 + Math.max(0, sm) * 0.0015) * mk; q[2] += (ch * 0.0035) * mk;
       const ms = gauss(x, sd * 0.016, 0.01) * gauss(y, 0.024, 0.008) * front;
       q[1] += sn * 0.003 * ms; q[2] += sn * 0.0015 * ms;
+      if (h.browPaint) {
+        // painted brows ride on the skin: the brow/forehead skin itself lifts, knits and drops
+        const bi = sd > 0 ? e.browInL : e.browInR, bo = sd > 0 ? e.browOutL : e.browOutR;
+        const wy = smooth(0.063, 0.075, y) * gauss(y, 0.08, 0.018) * front;
+        const wIn = gauss(x, sd * 0.014, 0.014) * wy, wOut = gauss(x, sd * 0.05, 0.016) * wy;
+        q[1] += bi * 0.0052 * wIn + (bo * 0.005 - Math.max(0, bi) * 0.0015) * wOut + (bi * 0.002 + bo * 0.0025) * gauss(x, sd * 0.034, 0.012) * wy;
+        q[0] -= sd * Math.max(0, -bi) * 0.0022 * wIn; // frown knits the inner brows together
+        q[2] += Math.max(0, -bi) * 0.0012 * wIn;
+      }
     }
     return q;
   };
@@ -268,10 +299,63 @@ export function buildHead(opts) {
     computeNormals(o);
     return o;
   };
+  // Untangle the shrink-wrap: rays from the (shifted) projection centres graze the nose sides and the jaw corner,
+  // where neighbouring rows fold over each other (z-fighting streaks). A few tangential Laplacian steps, each
+  // followed by a projection back onto the SDF surface, even the lattice out without moving the surface.
   {
-    const base = deformSurface(headRef, neutral);
+    const W = cols + 1, P = headRef.pos, ep = 0.0004;
+    const grad = (x, y, z) => [sdf(x + ep, y, z) - sdf(x - ep, y, z), sdf(x, y + ep, z) - sdf(x, y - ep, z), sdf(x, y, z + ep) - sdf(x, y, z - ep)];
+    const tmp = new Float32Array(P.length);
+    for (let it = 0; it < (h.relax ?? 4); it++) {
+      tmp.set(P);
+      for (let i = 1; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+          const k = i * W + j, jl = j === 0 ? cols - 1 : j - 1, jr = j + 1 === cols ? 0 : j + 1;
+          const nb = [(i - 1) * W + j, (i + 1) * W + j, i * W + jl, i * W + jr];
+          let ax = 0, ay = 0, az = 0;
+          for (const m of nb) { ax += tmp[m * 3]; ay += tmp[m * 3 + 1]; az += tmp[m * 3 + 2]; }
+          let x = tmp[k * 3], y = tmp[k * 3 + 1], z = tmp[k * 3 + 2];
+          let dx = ax / 4 - x, dy = ay / 4 - y, dz = az / 4 - z;
+          let g = grad(x, y, z); let gl = Math.hypot(g[0], g[1], g[2]) || 1; const nx = g[0] / gl, ny = g[1] / gl, nz = g[2] / gl;
+          const dn = dx * nx + dy * ny + dz * nz; dx -= dn * nx; dy -= dn * ny; dz -= dn * nz;
+          x += dx * 0.5; y += dy * 0.5; z += dz * 0.5;
+          for (let pj = 0; pj < 3; pj++) { const d = sdf(x, y, z); g = grad(x, y, z); const g2 = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) / (4 * ep * ep) || 1; const f = d / g2 / (2 * ep); x -= g[0] * f; y -= g[1] * f; z -= g[2] * f; }
+          P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z;
+        }
+        const k0 = i * W, kc = i * W + cols; P[kc * 3] = P[k0 * 3]; P[kc * 3 + 1] = P[k0 * 3 + 1]; P[kc * 3 + 2] = P[k0 * 3 + 2];
+      }
+    }
+    computeNormals(headRef);
+  }
+  // Shading normals from the SDF gradient (smooth, true to the sculpt) instead of the shrink-wrapped mesh, whose
+  // grazing-ray slivers beside the nose / along the jaw folded the normals into pale streaks under a key light.
+  // Expressions keep their mesh-normal change on top: n_e = normalize(n_sdf + (n_mesh_e - n_mesh_ref)).
+  const sdfNor = new Float32Array(headRef.nor.length);
+  {
+    const ep = h.normalBlur ?? 0.0022; // wide central difference = a slightly blurred field (no crease pops)
+    for (let k = 0; k < headRef.n; k++) {
+      const x = headRef.pos[k * 3], y = headRef.pos[k * 3 + 1], z = headRef.pos[k * 3 + 2];
+      let gx = sdf(x + ep, y, z) - sdf(x - ep, y, z), gy = sdf(x, y + ep, z) - sdf(x, y - ep, z), gz = sdf(x, y, z + ep) - sdf(x, y, z - ep);
+      const l = Math.hypot(gx, gy, gz);
+      if (l < 1e-9) { gx = headRef.nor[k * 3]; gy = headRef.nor[k * 3 + 1]; gz = headRef.nor[k * 3 + 2]; }
+      const l2 = Math.hypot(gx, gy, gz) || 1;
+      sdfNor[k * 3] = gx / l2; sdfNor[k * 3 + 1] = gy / l2; sdfNor[k * 3 + 2] = gz / l2;
+    }
+  }
+  const withSdfNormals = (sr) => {
+    for (let k = 0; k < sr.n; k++) {
+      let dx = sr.nor[k * 3] - headRef.nor[k * 3], dy = sr.nor[k * 3 + 1] - headRef.nor[k * 3 + 1], dz = sr.nor[k * 3 + 2] - headRef.nor[k * 3 + 2];
+      const dl = Math.hypot(dx, dy, dz); if (dl > 0.5) { dx *= 0.5 / dl; dy *= 0.5 / dl; dz *= 0.5 / dl; } // folded slivers flip wildly
+      const nx = sdfNor[k * 3] + dx, ny = sdfNor[k * 3 + 1] + dy, nz = sdfNor[k * 3 + 2] + dz;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      sr.nor[k * 3] = nx / l; sr.nor[k * 3 + 1] = ny / l; sr.nor[k * 3 + 2] = nz / l;
+    }
+    return sr;
+  };
+  {
+    const base = withSdfNormals(deformSurface(headRef, neutral));
     const morphs = {};
-    for (const m of MORPHS) morphs[m] = toRigSurface(deformSurface(headRef, expr[m]));
+    for (const m of MORPHS) morphs[m] = toRigSurface(withSdfNormals(deformSurface(headRef, expr[m])));
     const ref = base; // reference-space positions for colour/uv callbacks
     out.skin.push({
       s: toRigSurface(base), morphs, part: 'head',
@@ -338,10 +422,19 @@ export function buildHead(opts) {
       // rows 0..1 round the lid margin, rows 2.. cover the eyeball
       let el, rr;
       if (v < 0.1) { el = edge + (upper ? 0.05 : -0.05); rr = r * 1.01; }
-      else if (v < 0.2) { el = edge + (upper ? 0.0 : 0.0); rr = r * 1.09; }
-      else { el = lerp(edge + (upper ? 0.06 : -0.06), far, (v - 0.2) / 0.8); rr = r * (1.11 + 0.05 * (v - 0.2)); }
+      else if (v < 0.2) { el = edge + (upper ? 0.0 : 0.0); rr = r * (h.browPaint ? (upper ? 1.1 : 1.07) : 1.09); }
+      else { el = lerp(edge + (upper ? 0.06 : -0.06), far, (v - 0.2) / 0.8); rr = r * ((h.browPaint ? (upper ? 1.11 : 1.075) : 1.11) + (h.browPaint ? 0.03 : 0.05) * (v - 0.2)); }
       const phiW = phi * (1 - 0.15 * Math.abs(el));
-      return [E[0] + Math.cos(el) * Math.sin(phiW) * rr, E[1] + Math.sin(el) * rr, E[2] + Math.cos(el) * Math.cos(phiW) * rr];
+      const dx = Math.cos(el) * Math.sin(phiW), dy = Math.sin(el), dz = Math.cos(el) * Math.cos(phiW);
+      // away from the lid margin the lid tucks under the skin (no puffy bags / hooded lumps proud of the face)
+      // (the outer rows of the lower lid tuck under the socketed skin itself: its rim crossed the shell in a sawtooth)
+      const tf = h.browPaint && !upper && v >= 0.5 ? sdf : sdfNS;
+      if (v >= 0.2 && tf(E[0] + dx * rr, E[1] + dy * rr, E[2] + dz * rr) > -0.0003) {
+        let a = r * 1.02, b = rr;
+        for (let it = 0; it < 18; it++) { const m = (a + b) / 2; if (tf(E[0] + dx * m, E[1] + dy * m, E[2] + dz * m) > -0.0003) b = m; else a = m; }
+        rr = Math.max(r * 1.02, a);
+      }
+      return [E[0] + dx * rr, E[1] + dy * rr, E[2] + dz * rr];
     }, { vs: Array.from({ length: nr + 1 }, (_, i) => i / nr), orient: 'none' });
   };
   for (const sd of [1, -1]) {
@@ -373,11 +466,21 @@ export function buildHead(opts) {
       return [bs.thick * t * capR(v, 1, 0.06, 0.12), bs.depth * t * capR(v, 1, 0.06, 0.12)];
     }, { up0: [0, 0, 1] });
   };
-  for (const sd of [1, -1]) {
+  if (!h.browPaint) for (const sd of [1, -1]) {
     const base = toRigSurface(browSurf(sd, neutral));
     const morphs = {};
     for (const m of MORPHS) morphs[m] = toRigSurface(browSurf(sd, expr[m]));
     out.skin.push({ s: base, morphs, part: 'brow', color: col.brow });
+  }
+  // painted-brow centre lines (reference frame, neutral pose) for the face-tile painter (textures.js paintBrows)
+  const browLines = [];
+  for (const sd of [1, -1]) {
+    const bi = sd > 0 ? neutral.browInL : neutral.browInR, bo = sd > 0 ? neutral.browOutL : neutral.browOutR;
+    const inner = [bs.inner[0] - Math.min(0, bi) * 0.002, bs.inner[1] + bi * 0.0052];
+    const mid = [bs.mid[0], bs.mid[1] + bi * 0.002 + bo * 0.0025];
+    const outer = [bs.outer[0], bs.outer[1] + bo * 0.005 - Math.max(0, bi) * 0.0015];
+    const c2 = new THREE.SplineCurve([inner, [lerp(inner[0], mid[0], 0.5), lerp(inner[1], mid[1], 0.55) + 0.0015], mid, outer].map((q) => new THREE.Vector2(q[0], q[1])));
+    browLines.push({ sd, at: (t) => { const q = c2.getPoint(t); return [sd * q.x, q.y]; } });
   }
 
   // ================================================================ mouth (lips, interior, teeth)
@@ -411,14 +514,25 @@ export function buildHead(opts) {
       const e = Math.abs(v * 2 - 1);
       const t = (1 - 0.65 * e * e) * capR(v, 1, 0.04, 0.04) + 0.12;
       const full = lower ? 1 + 0.15 * gauss(v, 0.5, 0.25) : 1 + 0.12 * (gauss(v, 0.36, 0.1) + gauss(v, 0.64, 0.1));
-      return [rv * t * full * 0.85, rv * t * full * 0.62];
+      return [rv * t * full * 0.85, rv * t * full * (h.browPaint ? 0.5 : 0.62)];
     }, { up0: [0, 0, 1] });
   };
+  // sweep frame: u=0 -> top edge (+y), 0.25 -> front, 0.5 -> bottom edge. Outer edges fade into the skin, corners
+  // too, the seam side darkens: reads as a painted lip, not a glued-on tube.
+  const cSkin = linC(col.skin), cLip = linC(col.lip), cSeam = linC(col.lipLine ?? shadeHex(col.lip, -0.45));
+  const lipColor = (lower) => (h.browPaint ? (p, u, v) => {
+    const c = Math.cos(u * TAU), edge = Math.abs(v * 2 - 1);
+    const toSkin = Math.max(lower ? smooth(-0.15, -0.95, c) : smooth(0.15, 0.95, c), smooth(0.72, 1.0, edge));
+    const toSeam = (lower ? smooth(0.35, 0.95, c) : smooth(-0.35, -0.95, c)) * (1 - smooth(0.6, 1.0, edge));
+    const t = (lower ? 0.88 : 0.78) * (1 - toSkin);
+    const m = [lerp(cSkin[0], cLip[0], t), lerp(cSkin[1], cLip[1], t), lerp(cSkin[2], cLip[2], t)];
+    return [lerp(m[0], cSeam[0], toSeam * 0.6), lerp(m[1], cSeam[1], toSeam * 0.6), lerp(m[2], cSeam[2], toSeam * 0.6)];
+  } : col.lip);
   for (const lower of [false, true]) {
     const base = toRigSurface(lipSurf(neutral, lower));
     const morphs = {};
     for (const m of MORPHS) morphs[m] = toRigSurface(lipSurf(expr[m], lower));
-    out.skin.push({ s: base, morphs, part: 'lip', color: col.lip });
+    out.skin.push({ s: base, morphs, part: 'lip', color: lipColor(lower) });
   }
   // interior
   const interior = (ex) => {
@@ -456,7 +570,7 @@ export function buildHead(opts) {
   }
 
   // hair / accessories cast rays from their own (further back) centre so hairlines read the same on every preset
-  out.info = { h, sdf, s, HP, C: h.hairCenter || C, toRig, toRigN, toRef, frontZ, expr, rayHit: (o, d, off, tMax) => rayHit(sdf, o[0], o[1], o[2], d[0], d[1], d[2], off, tMax) };
+  out.info = { h, sdf, s, HP, C: h.hairCenter || C, toRig, toRigN, toRef, frontZ, expr, browLines, rayHit: (o, d, off, tMax) => rayHit(sdf, o[0], o[1], o[2], d[0], d[1], d[2], off, tMax) };
   return out;
 }
 

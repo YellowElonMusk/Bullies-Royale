@@ -304,12 +304,14 @@ export class Animator {
   floorBody() {
     const J = this.rig.joints, D = this.dims, floor = this.floorY, g = D.girth;
     const k = D.height / 1.9;
+    // body half-depths include the clothing bulk (jackets, hoods, wide trousers): with bare-torso radii a lying
+    // body's cloth sank 3–8 cm into the mat (measured on the dressed models)
     let low = Infinity;
-    _p.setFromMatrixPosition(J.hips.matrixWorld); low = Math.min(low, _p.y - 0.12 * k * g);
-    _p.setFromMatrixPosition(J.spine.matrixWorld); low = Math.min(low, _p.y - 0.12 * k * g);
-    _p.setFromMatrixPosition(J.chest.matrixWorld); low = Math.min(low, _p.y - 0.13 * k * g);
+    _p.setFromMatrixPosition(J.hips.matrixWorld); low = Math.min(low, _p.y - 0.15 * k * g);
+    _p.setFromMatrixPosition(J.spine.matrixWorld); low = Math.min(low, _p.y - 0.15 * k * g);
+    _p.setFromMatrixPosition(J.chest.matrixWorld); low = Math.min(low, _p.y - 0.16 * k * g);
     _p.set(0, 0.1 * k, 0.01 * k).applyMatrix4(J.head.matrixWorld);
-    if (_p.y - 0.115 * k < low) low = _p.y - 0.115 * k;
+    if (_p.y - 0.125 * k < low) low = _p.y - 0.125 * k;
     let dy = floor - low;
     if (dy < 0) dy *= this.groundW; // hovering: only settle when asked
     if (Math.abs(dy) > 1e-4) {

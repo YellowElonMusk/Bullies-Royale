@@ -360,6 +360,7 @@ export class MeshBuilder {
   /**
    * opts: color (hex | [r,g,b] linear | fn(p,u,v,n)->hex/[rgb]), uv (fn(u,v,p)->[U,V] | null -> white),
    * weights (fn(x,y,z,u,v) -> [[jointIndexOrName, w], ...]), detail (uv1 scale, default 1 = metres),
+   * detailUV (fn(x,y,z) -> [s,t] metres: overrides the arc-length uv1, e.g. a smooth projection for ray-cast heads),
    * morphs ({name: surfaceWithSameTopology}).
    */
   add(s, opts = {}) { if (s) this.parts.push({ s, o: opts }); return this; }
@@ -391,7 +392,8 @@ export class MeshBuilder {
         color[g * 3] = c[0]; color[g * 3 + 1] = c[1]; color[g * 3 + 2] = c[2];
         if (o.uv) { const t = o.uv(u, v, [x, y, z]); uv[g * 2] = t[0]; uv[g * 2 + 1] = t[1]; }
         else { uv[g * 2] = white[0]; uv[g * 2 + 1] = white[1]; }
-        uv1[g * 2] = arc[k * 2] * dScale; uv1[g * 2 + 1] = arc[k * 2 + 1] * dScale;
+        if (o.detailUV) { const t = o.detailUV(x, y, z); uv1[g * 2] = t[0] * dScale; uv1[g * 2 + 1] = t[1] * dScale; }
+        else { uv1[g * 2] = arc[k * 2] * dScale; uv1[g * 2 + 1] = arc[k * 2 + 1] * dScale; }
         // skin weights: top 4, normalised
         const ws = o.weights ? o.weights(x, y, z, u, v) : [[0, 1]];
         wTmp.length = 0;

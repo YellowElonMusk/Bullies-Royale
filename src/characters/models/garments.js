@@ -81,8 +81,9 @@ export function varsityJacket(C, o) {
       const p = shape(th, y, thick * 0.6);
       const tg = tangentAt(th, y, sd > 0 ? 1 : -1); // away from the opening, lying on the chest
       const n = sideN(th);
-      const f = smooth(yLap, yj1, y);
-      const d = [tg[0] * (1 - f) + n[0] * 0.1, f * 0.85 + 0.15 * (1 - f) * 0.3, tg[2] * (1 - f) + n[2] * 0.1];
+      const f = o.camp ? 0 : smooth(yLap, yj1, y);
+      // camp collar: the revers lie on the chest, angled out and a little down, all the way up to the neck
+      const d = o.camp ? [tg[0] + n[0] * 0.12, -0.25 * smooth(yj1, yLap, y), tg[2] + n[2] * 0.12] : [tg[0] * (1 - f) + n[0] * 0.1, f * 0.85 + 0.15 * (1 - f) * 0.3, tg[2] * (1 - f) + n[2] * 0.1];
       pts.push(p); dirs.push(d); hts.push(lerp(hEdge, hBack * 0.9, f));
     };
     for (let i = 0; i <= nE; i++) pushE(lerp(yLap, yj1, i / nE), 1);
@@ -90,7 +91,8 @@ export function varsityJacket(C, o) {
     for (let i = 1; i < nR; i++) {
       const th = lerp(o1, TAU - o1, i / nR);
       const p = shape(th, yj1, thick * 0.6), n = sideN(th);
-      pts.push(p); dirs.push([n[0] * 0.18, 1, n[2] * 0.18]); hts.push(hBack);
+      // camp collar: folded over, lying back and down over the yoke instead of standing round the neck
+      pts.push(p); dirs.push(o.camp ? [n[0], -0.45, n[2]] : [n[0] * 0.18, 1, n[2] * 0.18]); hts.push(hBack);
     }
     for (let i = nE; i >= 0; i--) pushE(lerp(yLap, yj1, i / nE), -1);
     // arc-length resample
@@ -377,7 +379,7 @@ export function dragon(g, c, seed = 7) {
     const t = i / 60;
     const y = 0.95 - t * 1.75;
     const x = 0.32 * Math.sin(t * Math.PI * 2.1 + 0.3) * (0.5 + 0.5 * t);
-    spine.push([x, y, 0.045 + 0.085 * Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 0.7]);
+    spine.push([x, y, 0.06 + 0.1 * Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 0.7]);
   }
   // body ribbon (offset both sides)
   const side = (sgn) => spine.map((p, i) => {
@@ -406,6 +408,13 @@ export function dragon(g, c, seed = 7) {
     const p = spine[i], a = spine[i - 1], b = spine[i + 1];
     const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1, nx = -ty / l, ny = tx / l, w = p[2] * 0.85;
     g.beginPath(); g.moveTo(p[0] + nx * w, p[1] + ny * w); g.quadraticCurveTo(p[0] + (tx / l) * 0.03, p[1] + (ty / l) * 0.03, p[0] - nx * w, p[1] - ny * w); g.stroke();
+  }
+  // embroidery texture: rows of small light stitches across the body between the chevrons
+  g.fillStyle = Lt;
+  for (let i = 5; i < spine.length - 6; i += 2) {
+    const p = spine[i], a = spine[i - 1], b = spine[i + 1];
+    const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1, nx = -ty / l, ny = tx / l;
+    for (const f of [-0.5, 0, 0.5]) { g.beginPath(); g.arc(p[0] + nx * p[2] * f, p[1] + ny * p[2] * f, 0.008, 0, Math.PI * 2); g.fill(); }
   }
   // belly highlight + dorsal spikes
   g.strokeStyle = Lt; g.lineWidth = 0.018;

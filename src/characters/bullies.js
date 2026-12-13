@@ -158,6 +158,13 @@ function buildModel(id, rig, ctx, meta) {
     const gm = res.glow.build({ material: glowMat, skeleton: fin.skeleton, castShadow: false, receiveShadow: false });
     if (gm) { rig.root.add(gm); fin.meshes.push(gm); fin.glowMat = glowMat; }
   }
+  // debug: ?chardbg=normal shows shading normals (geometry inspection only)
+  if (ctx.params?.chardbg === 'normal') for (const m of fin.meshes) m.material = new THREE.MeshNormalMaterial();
+  if (ctx.params?.chardbg === 'nonm') for (const m of fin.meshes) { m.material.normalMap = null; m.material.needsUpdate = true; }
+  if (ctx.params?.chardbg === 'nosheen') for (const m of fin.meshes) { m.material.sheen = 0; m.material.needsUpdate = true; }
+  if (ctx.params?.chardbg === 'nomap') for (const m of fin.meshes) { m.material.map = null; m.material.needsUpdate = true; }
+  if (ctx.params?.chardbg === 'noenv') for (const m of fin.meshes) { m.material.envMapIntensity = 0; m.material.needsUpdate = true; }
+  if (ctx.params?.chardbg === 'flat') for (const m of fin.meshes) { m.material.map = null; m.material.normalMap = null; m.material.sheen = 0; m.material.needsUpdate = true; }
   // debug: ?hidemat=hair,knit hides material families (inspection only)
   const hm = ctx.params?.hidemat;
   if (hm) for (const m of fin.meshes) if (String(hm).split(',').some((k) => m.material.name === 'bully-' + k)) m.visible = false;

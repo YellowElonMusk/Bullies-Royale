@@ -10,25 +10,34 @@
 // exactly on the rig's pose with matching (zero) velocity.
 //
 // Events: emits 'phase' {phase} on every change (first emit on the first update, after every module has loaded);
-// listens to 'skip' (time-warp the rest of the intro into ~1.5 s along the same collision-free path) and
-// 'focusFighter' {id|null} (favour that fighter in the ringside framing).
+// listens to 'skip' and 'focusFighter' {id|null} (favour that fighter in the ringside framing). A skip late in the
+// intro time-warps the rest of the path into ~1.5 s (same collision-free path); an early skip (still in the avenue,
+// hundreds of metres out) is one cut through a short warm-white flash (ctx.camFade 0..1, drawn by engine/post.js)
+// straight onto the ringside rig — replaying 1.6 km in 1.5 s would peak near 1800 m/s.
 // URL: ?cam=drone|approach|ring starts in that phase at t = 0. ?campos= (debug camera) leaves the lens untouched.
 // ?hud=0 / ?noui=1 (no menu): centred framing.
 //
 // Framing: during ringside the menu covers the left ~35–40 % of a landscape screen (plus a top bar and a "now
-// fighting" plate bottom-right), so the action is composed at (0.67, 0.44) of the screen with a lens shift
-// (camera.setViewOffset: an off-axis projection — no perspective tilt, verticals stay vertical).
+// fighting" plate bottom-right). The UI publishes the free rectangle as ctx.ui.safeRect {x0,y0,x1,y1} (normalised,
+// updated on resize and on every menu state change); the action is composed at its centre with a lens shift
+// (camera.setViewOffset: an off-axis projection — no perspective tilt, verticals stay vertical) and the ringside
+// zoom-to-fit uses its width/height. Changes are springed (no jumps). Without a published rectangle the menu layout
+// measured at 852x393 is assumed (centre (0.67, 0.44)); without a menu (?hud=0) the frame is centred.
 // Lens FOV is designed for the iPhone 15 Pro landscape aspect (852x393) and widened Hor+ for narrower screens;
 // portrait gets a centred, wider framing (the UI shows a rotate prompt there).
-import { clamp, lerp, smoother, springVec, warpHermite } from './curves.js';
+import { clamp, lerp, smoother, springVec, springScalar, warpHermite } from './curves.js';
 import { bakeCinematic, CH } from './cinematic.js';
 import { createRingsideRig } from './ringside.js';
 
 const DESIGN_ASPECT = 852 / 393;
 const BLEND_IN = 2.0; // seconds of the approach spent blending into the live ringside rig
 const SKIP_DUR = 1.5; // seconds for the skip time-warp
-const SHIFT_X = 0.34; // NDC x of the look target in landscape (0.34 -> 67 % across: right-third line)
-const SHIFT_Y = 0.12; // NDC y of the look target (0.12 -> 44 % from the top: clear of the top bar and bottom plates)
+// action-safe rectangle when the UI has not published one: the menu layout at 852x393 -> composition centre
+// (0.67, 0.44) = NDC (0.34, 0.12), on the right-third line, clear of the top bar and the bottom plates
+const SAFE_DEFAULT = { x0: 0.395, y0: 0.12, x1: 0.945, y1: 0.76 };
+const SAFE_NO_UI = { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.9 }; // ?hud=0 recordings: centred, generous
+const COMP_OMEGA = 2.0; // composition spring (rad/s): a menu change re-frames over ~1.5 s
+const CUT_IN = 0.22, CUT_OUT = 0.6; // early-skip flash: rise to the cut, then fade back over the ringside view
 
 export function createCameraDirector(ctx) {
   const { THREE, camera, layout, params } = ctx;
@@ -39,8 +48,27 @@ export function createCameraDirector(ctx) {
   const sunAz = Math.atan2(sunDir.x, sunDir.z);
   const hasMenu = ctx.hud !== undefined ? !!ctx.hud : params.hud !== '0' && !params.noui; // the menu covers the left
 
+  // ---- composition (springed toward the UI's action-safe rectangle) -----------------------------------------
+  const frame = { w: 0.55, h: 0.64 }; // shared with the ringside rig's zoom-to-fit
+  const compX = [0, 0], compY = [0, 0], compW = [0, 0], compH = [0, 0];
+  let compInit = false;
+  function updateComposition(dt) {
+    const r = hasMenu ? (ctx.ui && ctx.ui.safeRect) || SAFE_DEFAULT : SAFE_NO_UI;
+    const tx = clamp(r.x0 + r.x1 - 1, -0.8, 0.8), ty = clamp(1 - (r.y0 + r.y1), -0.8, 0.8);
+    const tw = clamp(r.x1 - r.x0, 0.25, 1), th = clamp(r.y1 - r.y0, 0.25, 1);
+    if (!compInit) {
+      compInit = true;
+      compX[0] = tx; compY[0] = ty; compW[0] = tw; compH[0] = th;
+    } else if (dt > 0) {
+      springScalar(compX, tx, COMP_OMEGA, dt); springScalar(compY, ty, COMP_OMEGA, dt);
+      springScalar(compW, tw, COMP_OMEGA, dt); springScalar(compH, th, COMP_OMEGA, dt);
+    }
+    frame.w = compW[0]; frame.h = compH[0];
+  }
+  updateComposition(0);
+
   // ---- rigs --------------------------------------------------------------------------------------------------
-  const rig = createRingsideRig(ctx, { seed, sunAz });
+  const rig = createRingsideRig(ctx, { seed, sunAz, frame });
   // the approach's last control point = where the ringside rig's first shot starts (with a centred fight)
   const startPos = new THREE.Vector3();
   {
@@ -59,6 +87,7 @@ export function createCameraDirector(ctx) {
   const tcOffset = mode === 'approach' ? TD : 0;
   let ringT0 = mode === 'ring' ? 0 : TE - tcOffset;
   let warp = null; // { t0, tc0, span }
+  let cut = null; // { t0, done } — early skip: flash, one cut to ringside
   let lastT = 0, tc = mode === 'ring' ? TE : tcOffset;
 
   // ---- scratch (allocation-free update) ----------------------------------------------------------------------
@@ -66,7 +95,7 @@ export function createCameraDirector(ctx) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), dir = new THREE.Vector3();
   const wDir = new THREE.Vector3(), wDirV = new THREE.Vector3(), wTarget = new THREE.Vector3(), dev = new THREE.Vector3();
   const pose = { roll: 0, fov: CAMERA.fov, shift: 0 };
-  const shot = { phase: 'drone', shot: 'drone', blend: 1, tc: 0, ringTime: 0, warping: false };
+  const shot = { phase: 'drone', shot: 'drone', blend: 1, tc: 0, ringTime: 0, warping: false, cut: false, fade: 0 };
   let lastFov = -1, lastSX = NaN, lastSY = NaN, lastAspect = -1;
 
   const d = {
@@ -82,7 +111,8 @@ export function createCameraDirector(ctx) {
   ctx.events?.addEventListener('focusFighter', (e) => rig.setFavourite(e?.detail?.id ?? null));
 
   function skipToRing() {
-    if (warp || tc >= TE - BLEND_IN - 0.5) return; // already there (or arriving): nothing to skip
+    if (warp || cut || tc >= TE - BLEND_IN - 0.5) return; // already there (or arriving): nothing to skip
+    if (tc < TD + 0.5) { cut = { t0: lastT, done: false }; return; } // still out over the avenue: flash cut
     // Warp the cinematic clock along the same path: leaves at the current speed, arrives at normal speed.
     warp = { t0: lastT, tc0: tc, span: TE - tc };
     ringT0 = lastT + SKIP_DUR;
@@ -90,7 +120,7 @@ export function createCameraDirector(ctx) {
   }
 
   function cinematicClock(t) {
-    if (mode === 'ring') return TE;
+    if (mode === 'ring' || (cut && cut.done)) return TE;
     if (warp) {
       const u = t - warp.t0;
       if (u >= SKIP_DUR) return TE;
@@ -107,6 +137,15 @@ export function createCameraDirector(ctx) {
   // ---- per frame ---------------------------------------------------------------------------------------------
   function update(dt, t) {
     lastT = t;
+    updateComposition(dt);
+    if (cut) {
+      // the flash peaks at CUT_IN: the cut happens under it (the ringside rig snaps to its live pose), then fades out
+      const u = t - cut.t0;
+      if (!cut.done && u >= CUT_IN) { cut.done = true; ringT0 = cut.t0 + CUT_IN; }
+      shot.fade = u < CUT_IN ? smoother(u / CUT_IN) : 1 - smoother((u - CUT_IN) / CUT_OUT);
+      shot.cut = true;
+    }
+    ctx.camFade = shot.fade;
     tc = cinematicClock(t);
     setPhase(tc < TD ? 'drone' : tc < TE ? 'approach' : 'ringside');
     shot.tc = tc; shot.warping = !!warp && t - warp.t0 < SKIP_DUR;
@@ -178,8 +217,8 @@ export function createCameraDirector(ctx) {
       if (aspect < DESIGN_ASPECT) fov = Math.min(fov * 1.45, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * DESIGN_ASPECT / aspect) * 180 / Math.PI);
       // the menu covers the left of a landscape screen: put the action on the right-third line, a little above
       // centre (no menu — ?hud=0 recordings, ?noui=1 — stays centred)
-      const k = hasMenu ? pose.shift : 0;
-      sx = SHIFT_X * k; sy = SHIFT_Y * k;
+      const k = pose.shift;
+      sx = compX[0] * k; sy = compY[0] * k;
     } else {
       // portrait (rotate prompt is up): centred and wider so the ring still fits across
       fov = Math.min(78, 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * 1.6 / aspect) * 180 / Math.PI);

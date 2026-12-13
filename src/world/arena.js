@@ -14,7 +14,8 @@ import { loadFonts, makeScreenTexture } from './arena/textures.js';
 import { buildTower, patchTowerMaterial } from './arena/tower.js';
 import { buildRooftop } from './arena/rooftop.js';
 import { buildRing } from './arena/ring.js';
-import { buildRig } from './arena/rig.js';
+import { buildRig, RIG } from './arena/rig.js';
+import { arenaKeepOuts } from './arena/keepouts.js';
 import { createBeams, createGlows, createFlames, createSteam } from './arena/effects.js';
 import { createScreenMaterial } from './arena/screens.js';
 import { patchDeckPools } from './arena/pools.js';
@@ -96,8 +97,11 @@ export async function createArena(ctx) {
   if (steamObj) group.add(steamObj.mesh);
 
   // first pose so the very first frame (and ?time= screenshots) is complete
+  // camera keep-out volumes (truss, pyro, speakers, jumbotron, barricades, deck props, crown sign, pylons, spire),
+  // from the builders' live dimensions: camera/ringside.js and camera/selftest.mjs read these instead of copies
+  const keepOuts = arenaKeepOuts(layout, { trussLeg: RIG.leg, trussTopAbove: RIG.topAbove, truss: RIG.truss });
   const api = {
-    group, tower, ring, rig, roof,
+    group, tower, ring, rig, roof, keepOuts,
     update(dt, t) {
       tower.update(dt, t);
       ring.update(dt, t);
@@ -114,5 +118,6 @@ export async function createArena(ctx) {
   };
   api.update(0, ctx.time || 0);
   window.__BR && (window.__BR.arena = api);
+  ctx.arena = api;
   return api;
 }

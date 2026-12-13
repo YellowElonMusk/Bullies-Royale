@@ -8,13 +8,16 @@
 //   audio.setMusic(v) / setSfx(v) / setMuted(b)   // persisted in localStorage via ctx.store
 //   audio.state  -> { music, sfx, muted, unlocked, source: 'none'|'pending'|'file'|'ambience', track }
 //
-// Track lookup: assets/audio/menu_theme.mp3, then .m4a, then .ogg (formats the browser cannot decode are skipped).
+// Track lookup: assets/audio/manifest.json first ({"menu": "menu_theme.mp3"} names the track, {"menu": null} means
+// "no track, play the ambience" — nothing else is fetched, so a build without music logs no 404s). Without a
+// manifest: assets/audio/menu_theme.mp3, then .m4a, then .ogg (formats the browser cannot decode are skipped).
 // Each candidate is probed with HEAD (GET with a 1-byte Range if the host refuses HEAD); the result is cached for
 // the tab session so a quality-change reload does not probe again. The file streams through an <audio> element
 // routed into Web Audio (MediaElementSource) so long tracks do not get decoded into RAM.
 import { makeRng } from '../config.js';
 
 const TRACK_BASE = 'assets/audio/menu_theme';
+const MANIFEST = 'assets/audio/manifest.json';
 const CANDIDATES = [
   { ext: 'mp3', mime: 'audio/mpeg' },
   { ext: 'm4a', mime: 'audio/mp4; codecs="mp4a.40.2"' },
@@ -42,6 +45,13 @@ function findTrack() {
     if (cached) return cached;
     if (location.protocol === 'file:') return null; // fetch is blocked on file://; the ambience still plays
     const probe = document.createElement('audio');
+    // the manifest answers without probing: { "menu": "menu_theme.mp3" } or { "menu": null }
+    const listed = await readManifest();
+    if (listed !== undefined) {
+      const url = listed && (!MIME_OF[listed.split('.').pop()] || probe.canPlayType(MIME_OF[listed.split('.').pop()])) ? `assets/audio/${listed}` : null;
+      session.set(CACHE_KEY, url || 'none');
+      return url;
+    }
     for (const c of CANDIDATES) {
       if (!probe.canPlayType(c.mime)) continue;
       const url = `${TRACK_BASE}.${c.ext}`;
@@ -51,6 +61,17 @@ function findTrack() {
     return null;
   })();
   return trackLookup;
+}
+const MIME_OF = Object.fromEntries(CANDIDATES.map((c) => [c.ext, c.mime]));
+/** manifest.json's "menu" entry: a file name, null (no track), or undefined (no usable manifest: probe instead). */
+async function readManifest() {
+  try {
+    const r = await fetch(MANIFEST, { cache: 'no-store' });
+    if (!r.ok) return undefined;
+    const j = await r.json();
+    if (!j || !('menu' in j)) return undefined;
+    return typeof j.menu === 'string' && /^[\w.-]+$/.test(j.menu) ? j.menu : null;
+  } catch { return undefined; }
 }
 async function exists(url) {
   const okType = (r) => !/text\/html/i.test(r.headers.get('content-type') || ''); // SPA hosts answer 200 + index.html

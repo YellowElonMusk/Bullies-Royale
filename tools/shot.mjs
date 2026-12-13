@@ -2,11 +2,14 @@
 // Deterministic screenshot harness for Bullies Royale (headless Chromium + SwiftShader WebGL2).
 //
 //   node tools/shot.mjs --times 3,12,20,30 --out /tmp/shots [--params "cam=ring&noui=1"] [--size 852x393] [--dpr 1]
-//                       [--label city] [--timeout 180] [--wait 1500]
+//                       [--label city] [--timeout 180] [--wait 1500] [--tap x,y[,delayMs][;x,y[,delayMs]...]]
 //
 // Each capture loads index.html?time=T&freeze=1&fixeddpr=1&shot=1&<params>, waits for body[data-ready=1],
 // then saves <out>/<label>-t<T>.png and prints one JSON line per capture with stats, module status,
 // console errors and page errors. Default size = iPhone 15 Pro landscape CSS viewport (852x393).
+// --tap: after the page settles, tap each CSS-pixel point in order (touch -> pointer events, like a phone), waiting
+// delayMs (default 600) after each, then capture — e.g. --tap 426,200 (title -> intro), --tap "120,215;300,150".
+// The scene clock stays frozen (freeze=1); only the DOM/UI reacts.
 // Other handy sizes: 932x430 (Pro Max), 667x375 (SE), 393x852 (portrait check).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -31,6 +34,7 @@ const label = args.label || 'shot';
 const extra = args.params || '';
 const timeout = Number(args.timeout || 180) * 1000;
 const settle = Number(args.wait || 1200);
+const taps = (args.tap && args.tap !== '1' ? args.tap.split(';') : []).map((p) => p.split(',').map(Number)).filter((p) => p.length >= 2 && p.every(Number.isFinite));
 fs.mkdirSync(out, { recursive: true });
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -62,6 +66,7 @@ for (const T of times) {
     await page.goto(url, { waitUntil: 'load', timeout });
     await page.waitForSelector('body[data-ready="1"]', { timeout });
     await page.waitForTimeout(settle);
+    for (const [x, y, ms = 600] of taps) { await page.touchscreen.tap(x, y); await page.waitForTimeout(ms); }
   } catch (e) { ok = false; logs.push('harness: ' + e.message.split('\n')[0]); failures++; }
   const file = path.join(out, `${label}-t${String(T).padStart(3, '0')}.png`);
   await page.screenshot({ path: file }).catch((e) => logs.push('screenshot: ' + e.message));
