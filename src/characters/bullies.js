@@ -13,6 +13,7 @@
 //                                            the arena/atmosphere modules are stubs)
 //   ?stage=1[&yaw=deg]                       line the four bullies up on the mat (x = +2.4 .. -2.4, z = 0) facing -Z
 //                                            (towards a camera at -Z), rest pose unless ?pose= is given; yaw turns them
+//   ?hidemat=hair,satin                      hide material families (inspection of what sits underneath)
 import * as THREE from 'three';
 import { createRig, buildMannequin, resetPose } from './rig.js';
 import { ROSTER } from '../data/roster.js';

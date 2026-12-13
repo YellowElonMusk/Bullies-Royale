@@ -624,7 +624,8 @@ export const MOVES = {
           K(3.1, HURT_UP, 'in', { lk: 0, lw: 0, gw: 1 }),
         ],
         root: [R(0, 0, 0.7, PI), R(0.3, 0, 0.7, PI), R(0.6, 0, 0.95, 0, 'in'), R(1.22, 0, 3.0, 0, 'lin'), R(1.42, 0, 3.4, PI, 'out'), R(1.52, 0, 3.4, PI), R(1.64, 0, 3.22, PI, 'in'), R(1.98, 0, 1.95, PI, 'lin'),
-          R(2.06, 0, 1.82, PI, 'out'), R(2.56, 0, 1.25, PI, 'out')],
+          // the kick reverses the run: knocked back toward the ropes, clear of the attacker's landing spot
+          R(2.06, 0, 2.02, PI, 'out'), R(2.56, 0, 2.7, PI, 'out')],
       },
     },
     hits: [{ t: 1.48, kind: 'rope', s: 0.7, at: 'V.chest' }, { t: 2.0, kind: 'hit', s: 1, at: 'V.chest', ex: ['V', 'hurt'] },

@@ -305,14 +305,14 @@ export const SPECIALS = {
           K(0.86, [ST, { y: -0.12, spine: [0.5, 0, 0], chest: [0.25, 0, 0], neck: [0.2, 0, 0], head: [0.35, 0, 0], a: [0.25, -0.25, 0.95, 0.7, 0, 1, 0] }], 'snap',
             { lw: 0, hL: { j: 'upperArmR', o: [0, -0.03, 0], w: 0.7 }, hR: { j: 'upperArmL', o: [0, -0.03, 0], w: 0.7 } }),
           // ...ow. Wobble back, hand to the forehead
-          K(1.3, [ST, { y: -0.08, spine: [-0.1, 0, 0.12], head: [-0.2, 0.2, 0.2], aR: [0.15, -0.2, 0.7, 2.5, -1, 0.5, 0.2] }], 'out',
+          K(1.3, [ST, { y: -0.08, spine: [-0.1, 0, 0.12], head: [-0.2, 0.2, 0.2], aR: [0.15, -0.2, 0.7, 2.5, -1, 0.5, 0.2], aL: [0.2, -0.96, 0.1, 0.35, 0, 0, -1] }], 'out',
             { lw: 0, hR: { who: 'self', j: 'head', o: [0, 0.12, 0.13], w: 0.95 } }),
-          K(1.7, [ST, { y: -0.06, spine: [-0.05, 0, -0.1], head: [-0.1, -0.2, -0.15], aR: [0.15, -0.2, 0.7, 2.5, -1, 0.5, 0.2] }], 'io',
+          K(1.7, [ST, { y: -0.06, spine: [-0.05, 0, -0.1], head: [-0.1, -0.2, -0.15], aR: [0.15, -0.2, 0.7, 2.5, -1, 0.5, 0.2], aL: [0.2, -0.96, 0.1, 0.35, 0, 0, -1] }], 'io',
             { lw: 0, hR: { who: 'self', j: 'head', o: [0, 0.12, 0.13], w: 0.95 } }),
           // comb the bleached hair back: front to crown
-          K(2.15, [ST, { y: -0.02, spine: [-0.05, 0, 0], head: [-0.25, 0, 0], aR: [0.4, 0.4, 0.5, 2.2, -1, 0, 0], h: [0, 0, 0] }], 'io',
+          K(2.15, [ST, { y: -0.02, spine: [-0.05, 0, 0], head: [-0.25, 0, 0], aR: [0.4, 0.4, 0.5, 2.2, -1, 0, 0], h: [0, 0, 0], aL: [0.2, -0.96, 0.1, 0.35, 0, 0, -1] }], 'io',
             { lw: 0.3, hR: { who: 'self', j: 'head', o: [-0.02, 0.2, 0.1], w: 0.9 } }),
-          K(2.55, [ST, { y: -0.02, spine: [-0.08, 0, 0], head: [-0.35, 0, 0], aR: [0.5, 0.6, 0.1, 2.1, -1, 0, 0] }], 'io',
+          K(2.55, [ST, { y: -0.02, spine: [-0.08, 0, 0], head: [-0.35, 0, 0], aR: [0.5, 0.6, 0.1, 2.1, -1, 0, 0], aL: [0.2, -0.96, 0.1, 0.35, 0, 0, -1] }], 'io',
             { lw: 0.3, hR: { who: 'self', j: 'head', o: [-0.03, 0.22, -0.08], w: 0.9 } }),
           K(3.0, [ST, { y: -0.04, head: [-0.3, 0, 0], aR: [0.2, -0.2, 0.7, 1.6, -1, 0.3, 0] }], 'io', { lw: 0.8 }),
           K(3.8, ST, 'io'),
@@ -514,7 +514,10 @@ MOVES.whipDropkick.who = ['qb', 'jock', 'yakuza'];
   const att = (side) => S.roles.A.keys.map(([t, spec, ease, o]) => {
     if (!o) return [t, spec, ease, o];
     const oo = { ...o };
-    if (side > 0) delete oo.hL; else delete oo.hR; // side +1 = left attacker: right hand (inner) holds, -1 mirrored
+    // side +1 = left attacker: right hand (inner) keeps its grip, -1 mirrored; the outer hand grabs the victim's waist
+    // instead of crossing the body to the neck, so both attackers visibly share the lift
+    const outer = { j: 'hips', o: [0, 0.04, 0], w: 0.75 };
+    if (side > 0) { if (oo.hL) oo.hL = outer; } else if (oo.hR) oo.hR = outer;
     return [t, spec, ease, oo];
   });
   D.roles.A = { keys: att(1), root: shiftRoot(S.roles.A.root, 0.48) };
@@ -534,7 +537,7 @@ MOVES.whipDropkick.who = ['qb', 'jock', 'yakuza'];
     K(3.4, ST, 'io'),
   ];
   D.roles.A = { keys: W.roles.A.keys, root: W.roles.A.root };
-  D.roles.B = { keys: lariatKeys(true), root: [R(0, -1.3, 0.5), R(1.6, -1.3, 0.5), R(1.9, -0.6, 0.45), R(2.1, -0.45, 0.55, -0.15, 'snap'), R(3.0, -0.5, 0.5, 0)] };
+  D.roles.B = { keys: lariatKeys(true), root: [R(0, -1.3, 0.5), R(1.6, -1.3, 0.5), R(1.9, -0.78, 0.45), R(2.1, -0.6, 0.55, -0.15, 'snap'), R(3.0, -0.65, 0.5, 0)] };
   D.roles.V = { keys: W.roles.V.keys, root: W.roles.V.root };
   D.hits = [...W.hits];
 }

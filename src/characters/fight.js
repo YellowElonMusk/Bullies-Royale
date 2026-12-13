@@ -73,10 +73,11 @@ export function createFightDirector(ctx, fighters) {
   for (const sfx of ['', '2']) {
     const d = DEFS[params['fmove' + sfx]];
     if (!d) continue;
-    stagings.push({ def: d, a: Number(params['fa' + sfx] ?? (sfx ? 1 : 0)), v: Number(params['fv' + sfx] ?? (sfx ? 3 : 2)) });
+    stagings.push({ def: d, a: Number(params['fa' + sfx] ?? (sfx ? 1 : 0)), v: Number(params['fv' + sfx] ?? (sfx ? 3 : 2)),
+      b: params['fb' + sfx] !== undefined ? Number(params['fb' + sfx]) : -1 }); // fb: tag partner for double-team moves
   }
   if (stagings.length) { forced = stagings[0].def; forcedYaw = params.fyaw !== undefined ? Number(params.fyaw) : null; }
-  const stagingOf = (i) => { for (const g of stagings) if (g.a === i || g.v === i) return g; return null; };
+  const stagingOf = (i) => { for (const g of stagings) if (g.a === i || g.v === i || g.b === i) return g; return null; };
   const ATTACKS = Object.values(DEFS).filter((d) => !d.tags.includes('getup') && !d.tags.includes('taunt') && !d.tags.includes('double') && !d.tags.includes('hold'));
   const DOUBLES = Object.values(DEFS).filter((d) => d.tags.includes('double'));
 
@@ -227,7 +228,10 @@ export function createFightDirector(ctx, fighters) {
       m.az = V.pos.z - (-kv.x * s + kv.z * c);
       const out = overflow(m);
       if (out > 0.35) continue;
-      const cost = Math.hypot(A.pos.x - m.ax, A.pos.z - m.az) * 0.6 + Math.abs(OFFS[q]) * 0.5 + out * 8 + crowd(m.ax, m.az, m) * 2;
+      // root path end: prefer set-ups whose action ends nearer the ring centre (keeps the show framed)
+      const ke = d.rootC.V[d.rootC.V.length - 1];
+      const ex = m.ax + ke.x * c + ke.z * s - CX, ez = m.az - ke.x * s + ke.z * c - CZ;
+      const cost = Math.hypot(A.pos.x - m.ax, A.pos.z - m.az) * 0.6 + Math.abs(OFFS[q]) * 0.5 + out * 8 + crowd(m.ax, m.az, m) * 2 + Math.hypot(ex, ez) * 0.3;
       if (cost < best) { best = cost; bestYaw = yaw; }
     }
     if (best === Infinity) return false;
@@ -398,6 +402,7 @@ export function createFightDirector(ctx, fighters) {
     A.opp = g.v; V.opp = g.a; A.think = 0; V.think = 1e9;
     g.spotX = CX + (stagings.length > 1 ? (k ? 1.9 : -1.9) : 0); g.spotZ = CZ + (stagings.length > 1 ? 0.3 : 0);
     V.pos.set(g.spotX, MAT_Y, g.spotZ); A.pos.set(g.spotX - 1.2, MAT_Y, g.spotZ);
+    if (g.b >= 0 && F[g.b]) { F[g.b].pos.set(g.spotX - 1.2, MAT_Y, g.spotZ + 0.9); F[g.b].think = 1e9; }
     V.yaw = -PI / 2; A.yaw = PI / 2;
     if (g.def.need === 'up' || g.def.need === 'down') { // ground move: the victim starts lying
       V.mode = 'down'; V.lie = g.def.need; V.downT = 1e9;
@@ -459,7 +464,7 @@ export function createFightDirector(ctx, fighters) {
         if (clock < 1) { P.think = 1 - clock; continue; }
         const need = g.def.need || 'stand';
         if ((O.mode === 'down' ? O.lie : 'stand') !== need) { P.think = 0.4; continue; }
-        const m = stage(g.def, P, O);
+        const m = stage(g.def, P, O, g.b >= 0 ? F[g.b] : undefined);
         if (!m) { P.think = 0.5; continue; }
         // snap everyone to their marks and start right now (deterministic timing for still sequences)
         for (const Q of m.parts) { Q.pos.set(Q.mark.x, MAT_Y, Q.mark.z); Q.yaw = Q.mark.yaw; Q.vel.set(0, 0, 0); Q.anim.resetFeet(); }
@@ -473,7 +478,8 @@ export function createFightDirector(ctx, fighters) {
         if (stage(DEFS['taunt_' + tn], P)) { tauntDue = false; nextTaunt = clock + rand(12, 18); hype = 1; continue; }
       }
       // double team: my opponent is down, my partner is busy with a standing opponent -> help out
-      if (clock > nextDouble && O && O.mode === 'down' && O.downT > 2.4 && DOUBLES.length) {
+      // (or, when long overdue, two fresh partners simply gang up on one opponent: tornado-tag chaos)
+      if (clock > nextDouble && O && ((O.mode === 'down' && O.downT > 1.2) || clock > nextDouble + 8) && DOUBLES.length) {
         const mate = F.find((Q) => Q !== P && Q.team === P.team);
         const W = mate && F[mate.opp];
         if (mate && W && available(mate) && available(W) && W.team !== P.team) {
@@ -535,7 +541,7 @@ export function createFightDirector(ctx, fighters) {
       }
       // drift toward the ring centre when far out (keeps the action framed and off the ropes)
       const cx = CX - P.pos.x, cz = CZ - P.pos.z, cd = Math.hypot(cx, cz);
-      if (cd > 2.4) { des.x += (cx / cd) * (cd - 2.4) * 0.35; des.z += (cz / cd) * (cd - 2.4) * 0.35; }
+      if (cd > 1.2) { des.x += (cx / cd) * (cd - 1.2) * 0.45; des.z += (cz / cd) * (cd - 1.2) * 0.45; }
       face = Math.atan2(O.pos.x - P.pos.x, O.pos.z - P.pos.z);
       if (dist > 3.6) { run = 1; maxSp = pers.speed * 2.1; }
     } else if (P.mode === 'move' && P.m && P.m.phase === 'approach') {
@@ -557,6 +563,14 @@ export function createFightDirector(ctx, fighters) {
       if (Q === P) continue;
       if (P.m && Q.m === P.m) continue;
       sep(P, Q.pos.x, Q.pos.z, 0.82, 3.2);
+      // walking to a mark: side-step around bodies in the way instead of pushing through them
+      if (P.m && P.m.phase === 'approach') {
+        const dx = Q.pos.x - P.pos.x, dz = Q.pos.z - P.pos.z, dd = Math.hypot(dx, dz), sp = Math.hypot(des.x, des.z);
+        if (dd < 1.2 && sp > 1e-3 && (dx * des.x + dz * des.z) > 0) {
+          const side = (des.x * dz - des.z * dx) > 0 ? 1 : -1, k = (1.2 - dd) * 2.4;
+          des.x += (des.z / sp) * side * k; des.z -= (des.x / sp) * side * k;
+        }
+      }
       // pairs keep some room from each other (so two fights don't merge into one scrum)
       if (P.mode === 'neutral' && Q !== F[P.opp] && !forced) sep(P, Q.pos.x, Q.pos.z, 2.0, 0.9);
       if (Q.lie || (Q.mode === 'move' && Q.anim.groundW > 0.5)) {

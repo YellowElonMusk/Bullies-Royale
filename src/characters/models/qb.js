@@ -32,7 +32,7 @@ export function buildQB(C) {
   const { body, B, atlas: A, L, k, meta } = C;
   const col = meta.colors;
   const NAVY = col.primary, CREAM = col.secondary, SKIN = col.skin, WHITE = 0xf1eee6;
-  const PANTS = 0xb8a585; // dirty khaki-cream (sheet: warm tan, darker than the cream leather)
+  const PANTS = 0xcdc3ab; // dirty cream (sheet: off-white football pants, a shade darker than the leather)
   const LEATHER = 0xd8c7a3; // cream leather, a touch warmer/darker than the knit cream so it reads as hide
   const cY = L.clavY;
 
@@ -66,7 +66,7 @@ export function buildQB(C) {
     },
     feat: { blade: 0.006, groove: 0 },
     yHem0: L.hipY + 0.004 * k, yHem1: L.hipY + 0.07 * k, yTop: cY + 0.075 * k, yLapel: L.pecY + 0.035 * k,
-    edgeX: [[L.hipY, 0.075 * k], [L.waistY, 0.072 * k], [L.pecY, 0.07 * k], [cY, 0.06 * k]],
+    edgeX: [[L.hipY, 0.094 * k], [L.waistY, 0.094 * k], [L.pecY, 0.092 * k], [cY, 0.07 * k]],
     lapel: [[L.pecY + 0.03 * k, 0], [L.pecY + 0.1 * k, 0.16], [cY, 0.4], [cY + 0.075 * k, 0.62]],
     bodyFamily: 'cloth', region: 'torso', bodyDetail: 4,
     lining: (p, u, v) => (Math.sin(u * 220) * Math.sin(v * 90) > 0.55 ? 0x0c1224 : 0x18223c),
@@ -307,7 +307,7 @@ function paintBase(A, { base, y0, y1, L, k, NAVY, CREAM, WHITE, PANTS, yBelt0, y
     g.fillStyle = '#1c1a1c'; g.fillRect(0, Y(yBelt1), w, Y(yBelt0) - Y(yBelt1));
     // big cream "12" across the chest (block numerals, thin grey border, cracked print)
     at(0, L.pecY - 0.045 * k, (g) => {
-      g.font = `900 ${0.24 * k}px ${BLOCK_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `900 ${0.2 * k}px ${BLOCK_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineJoin = 'round';
       g.strokeStyle = '#8a8478'; g.lineWidth = 0.014 * k; g.strokeText('12', 0, 0);
       g.fillStyle = hex(CREAM); g.fillText('12', 0, 0);
@@ -318,7 +318,7 @@ function paintBase(A, { base, y0, y1, L, k, NAVY, CREAM, WHITE, PANTS, yBelt0, y
       g.globalCompositeOperation = 'source-over';
     });
     // V-neck: cream trim + white undershirt inside the V; small hellhound crest under it
-    const vTop = L.clavY + 0.06 * k, vBot = L.pecY + 0.1 * k, vW = 0.36;
+    const vTop = L.clavY + 0.06 * k, vBot = L.pecY + 0.1 * k, vW = 0.3;
     const vAt = (th) => lerp(vBot, vTop, Math.min(1, Math.abs(th) / vW));
     g.fillStyle = hex(WHITE);
     g.beginPath(); for (let i = 0; i <= 30; i++) { const th = -vW + (2 * vW * i) / 30; g.lineTo(X(th, vAt(th)), Y(vAt(th))); } g.lineTo(X(vW, vTop), 0); g.lineTo(X(-vW, vTop), 0); g.closePath(); g.fill();
@@ -357,7 +357,7 @@ function paintJacket(g, w, h, M, { NAVY, CREAM, L, k }) {
     });
   }
   // chenille "H" on the left chest
-  M.at(0.68, L.pecY + 0.01 * k, (g) => chenille(g, 'H', 0, 0, 0.13 * k, { fill: CREAM, border: 0xcfc2a0, outline: 0x0d1530, seed: 11 }));
+  M.at(0.78, L.pecY + 0.01 * k, (g) => chenille(g, 'H', 0, 0, 0.12 * k, { fill: CREAM, border: 0xcfc2a0, outline: 0x0d1530, seed: 11 }));
   // back: arched HELLHOUNDS over a snarling hellhound head
   const yArc = L.armpitY + 0.065 * k;
   M.at(Math.PI, yArc, (g) => {
